@@ -116,18 +116,38 @@
 <!-- ========== SPIL ========== -->
 <section id="game" class="screen" hidden>
   <header class="topbar">
+    <button id="menuBtn" class="icon-btn menu-btn" title="Menu" aria-label="Menu">☰</button>
     <button id="codeBtn" class="code-pill" title="Kopiér invitationslink">
       <span class="lbl">Bord</span><b id="codeTxt">-----</b><span class="copy">Kopiér link</span>
     </button>
     <div class="blinds" id="blindsInfo"></div>
     <div class="top-actions">
       <div class="bal-pill" title="Din balance (uden for bordet)">🪙 <b id="gameBal"></b></div>
-      <button id="soundBtn" class="icon-btn" title="Lyd til/fra" aria-label="Lyd til/fra">🔊</button>
       <button id="sideBtn" class="icon-btn side-toggle" title="Chat og statistik" aria-label="Chat og statistik">💬<i id="chatDot" class="dot" hidden></i></button>
-      <button id="leaveBtn" class="icon-btn" title="Rejs dig fra bordet" aria-label="Rejs dig fra bordet">🚪</button>
     </div>
   </header>
 
+
+  <!-- menu ved bordet -->
+  <div class="drawer-shade" id="drawerShade" hidden></div>
+  <nav class="drawer" id="drawer" aria-label="Menu">
+    <div class="dr-head"><div id="drTable" class="dr-table"></div><button class="dr-close" id="drClose" aria-label="Luk">✕</button></div>
+    <div class="dr-group">
+      <button class="dr-item" id="drRanks">Håndrangering</button>
+      <button class="dr-item" id="drStyle">Udseende – bord, kort og chips</button>
+      <button class="dr-item" id="drChat">Chat</button>
+      <button class="dr-item" id="drStats">Statistik</button>
+    </div>
+    <div class="dr-group">
+      <button class="dr-item" id="drBuy">Køb flere chips</button>
+      <button class="dr-item" id="drPause">Hold pause</button>
+      <button class="dr-item" id="soundBtn"><span id="soundLbl">Lyd: til</span></button>
+      <button class="dr-item" id="drLink">Kopiér invitationslink</button>
+    </div>
+    <div class="dr-group">
+      <button class="dr-item danger" id="leaveBtn">Rejs dig fra bordet</button>
+    </div>
+  </nav>
   <main class="layout">
     <div class="stage">
       <div class="table-wrap">
@@ -175,6 +195,30 @@
   </main>
 </section>
 
+
+<!-- håndrangering -->
+<div class="modal" id="ranksModal" hidden>
+  <div class="modal-card wide">
+    <h2>Håndrangering</h2>
+    <p class="hint">Fra bedst (1) til dårligst (10). Den bedste hånd på fem kort vinder.</p>
+    <div class="ranks-mine" id="ranksMine"></div>
+    <div class="ranks-list" id="ranksList"></div>
+    <div class="modal-actions"><button class="btn btn-gold" data-close>Luk</button></div>
+  </div>
+</div>
+
+<!-- udseende -->
+<div class="modal" id="styleModal" hidden>
+  <div class="modal-card wide">
+    <h2>Udseende</h2>
+    <p class="hint">Det gælder kun på din skærm og bliver gemt på din profil.</p>
+    <div class="field"><span>Bordets filt</span><div class="sw-row" id="stFelt"></div></div>
+    <div class="field"><span>Kortenes bagside</span><div class="sw-row" id="stBack"></div></div>
+    <div class="field"><span>Kortenes forside</span><div class="sw-row" id="stDeck"></div></div>
+    <div class="field"><span>Chips</span><div class="sw-row" id="stChips"></div></div>
+    <div class="modal-actions"><button class="btn btn-gold" data-close>Færdig</button></div>
+  </div>
+</div>
 <div class="toast" id="toast"></div>
 
 <script src="https://accounts.google.com/gsi/client" async></script>

@@ -9,13 +9,15 @@
   const fmt = (n) => Number(n || 0).toLocaleString('da-DK');
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  const AVATARS = ['🦊', '🐻', '🐼', '🦁', '🐯', '🐸', '🐙', '🦉', '🐺', '🐵', '🦄', '🐲'];
-  const AV_BG = [
-    ['#ffb27a', '#c4541d'], ['#c89a6e', '#6b4223'], ['#f4f6f7', '#8d989e'], ['#ffd56b', '#b8800f'],
-    ['#ffb067', '#b45a16'], ['#9be77f', '#2c8a38'], ['#f08bd0', '#8d2b74'], ['#d6bd96', '#6e5637'],
-    ['#b2c3d6', '#4b5f77'], ['#d8b085', '#7b532d'], ['#d9b8ff', '#7448bf'], ['#7fe6c1', '#16795a'],
-  ];
-  const avBg = (i) => { const [a, b] = AV_BG[i % AV_BG.length]; return `radial-gradient(circle at 35% 30%, ${a}, ${b})`; };
+  // Profilbilleder: en pokerchip med et bogstav (A–Å) i en af 8 farver
+  const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZÆØÅ';
+  const CHIP_COLORS = ['#c8202d', '#1f57c3', '#13894a', '#22252c', '#6a2fb5', '#e0701a', '#d23c8c', '#b8892a'];
+  const AV_N = LETTERS.length * CHIP_COLORS.length;
+  const avParts = (id) => { id = Math.abs(Math.floor(+id || 0)) % AV_N; return { li: id % LETTERS.length, ci: Math.floor(id / LETTERS.length) }; };
+  const avLetter = (id) => LETTERS[avParts(id).li];
+  const avColor = (id) => CHIP_COLORS[avParts(id).ci];
+  const chipBg = (c) => `radial-gradient(circle, ${c} 0 49%, rgba(255,255,255,.9) 50% 53%, ${c} 54% 62%, transparent 63%), repeating-conic-gradient(from 9deg, ${c} 0 22deg, #f3efe6 22deg 34deg)`;
+  const avBg = (id) => chipBg(avColor(id));
   const SUIT = { s: '♠', h: '♥', d: '♦', c: '♣' };
 
   // Placeringer på bordet i procent (visuel plads 0 = dig, nederst i midten)
@@ -158,12 +160,16 @@
   }
 
   async function initLobby() {
-    // avatarvælger (profil)
-    $('#avatarPick').innerHTML = AVATARS.map((a, i) => `<button type="button" class="avatar-opt" data-i="${i}" style="background:${avBg(i)}" aria-label="Avatar ${i + 1}">${a}</button>`).join('');
+    // avatarvælger (profil): bogstav + farve
+    $('#avatarPick').innerHTML = `<div class="av-preview chipav" id="avPreview"></div>
+      <div class="av-side"><div class="letter-grid">${[...LETTERS].map((l, i) => `<button type="button" class="lt" data-l="${i}">${l}</button>`).join('')}</div>
+      <div class="color-row">${CHIP_COLORS.map((c, i) => `<button type="button" class="cl" data-c="${i}" style="background:${chipBg(c)}" aria-label="Farve ${i + 1}"></button>`).join('')}</div></div>`;
     $('#avatarPick').addEventListener('click', (e) => {
-      const b = e.target.closest('.avatar-opt');
-      if (!b) return;
-      $$('.avatar-opt').forEach((x) => x.classList.toggle('sel', x === b));
+      const l = e.target.closest('[data-l]');
+      const c = e.target.closest('[data-c]');
+      if (l) pick.li = +l.dataset.l;
+      if (c) pick.ci = +c.dataset.c;
+      markPick();
     });
     $('#profileSave').addEventListener('click', saveProfile);
     $('#nickInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') saveProfile(); });
@@ -242,9 +248,10 @@
 
   function setMe(u) {
     me = u;
+    if (u.prefs) setPrefs(u.prefs, false);
     if (u.serverNow) bonusOffset = u.serverNow - Date.now();
     $('#meNick').textContent = u.nick || '';
-    $('#meAv').textContent = AVATARS[(u.avatar || 0) % AVATARS.length];
+    $('#meAv').textContent = avLetter(u.avatar || 0);
     $('#meAv').style.background = avBg(u.avatar || 0);
     renderBalance();
     renderBonus();
@@ -268,20 +275,32 @@
   }
   setInterval(renderBonus, 20000);
 
+  const pick = { li: 0, ci: 0 };
+  function markPick() {
+    $$('#avatarPick .lt').forEach((b) => b.classList.toggle('sel', +b.dataset.l === pick.li));
+    $$('#avatarPick .cl').forEach((b) => b.classList.toggle('sel', +b.dataset.c === pick.ci));
+    const id = pick.ci * LETTERS.length + pick.li;
+    $('#avPreview').textContent = avLetter(id);
+    $('#avPreview').style.background = avBg(id);
+  }
   function openProfile() {
     view('profileView');
     $('#lobby').hidden = false;
     $('#game').hidden = true;
     $('#nickInput').value = (me && (me.nick || me.suggested)) || '';
-    const av = me ? me.avatar : 0;
-    $$('.avatar-opt').forEach((x) => x.classList.toggle('sel', +x.dataset.i === av));
+    if (me && me.nick) Object.assign(pick, avParts(me.avatar));
+    else {
+      const first = ($('#nickInput').value || 'A').trim().charAt(0).toUpperCase();
+      pick.li = Math.max(0, LETTERS.indexOf(first));
+      pick.ci = Math.floor(Math.random() * CHIP_COLORS.length);
+    }
+    markPick();
     $('#profileCancel').hidden = !(me && me.nick);
     $('#profileErr').textContent = '';
     setTimeout(() => $('#nickInput').focus(), 50);
   }
   function saveProfile() {
-    const sel = document.querySelector('.avatar-opt.sel');
-    socket.emit('setProfile', { nick: $('#nickInput').value, avatar: sel ? +sel.dataset.i : 0 }, (r) => {
+    socket.emit('setProfile', { nick: $('#nickInput').value, avatar: pick.ci * LETTERS.length + pick.li }, (r) => {
       if (!r || r.error) return ($('#profileErr').textContent = r ? r.error : 'Noget gik galt');
       setMe(r.user);
       showMenu();
@@ -305,7 +324,7 @@
     socket.emit('leaderboard', (rows) => {
       $('#leaderboard').innerHTML = rows.length ? rows.map((r, i) => `
         <li class="${r.you ? 'you' : ''}"><span class="rank">${['🥇', '🥈', '🥉'][i] || i + 1}</span>
-        <span class="lb-av" style="background:${avBg(r.avatar)}">${AVATARS[r.avatar % AVATARS.length]}</span>
+        <span class="lb-av chipav" style="background:${avBg(r.avatar)}">${avLetter(r.avatar)}</span>
         <span class="lb-nm">${esc(r.nick)}</span><b>${fmtKr(r.worth)}</b></li>`).join('') : '<li class="empty">Ingen endnu</li>';
     });
   }
@@ -465,11 +484,12 @@
         <div class="seat-cards"></div>
         <div class="act-tag"></div>
         <div class="bubble"></div>
-        <div class="avatar"><div class="ring"></div><span class="emoji"></span></div>
+        <div class="avatar chipav"><div class="ring"></div><span class="emoji"></span></div>
+        <div class="hand-hint"></div>
         <div class="plate"><div class="nm"></div><div class="ch"></div></div>`;
       s.q = {
         cards: s.querySelector('.seat-cards'), tag: s.querySelector('.act-tag'), bubble: s.querySelector('.bubble'),
-        avatar: s.querySelector('.avatar'), emoji: s.querySelector('.emoji'), ring: s.querySelector('.ring'),
+        avatar: s.querySelector('.avatar'), emoji: s.querySelector('.emoji'), ring: s.querySelector('.ring'), hint: s.querySelector('.hand-hint'),
         nm: s.querySelector('.nm'), ch: s.querySelector('.ch'),
       };
       seats.appendChild(s);
@@ -504,7 +524,7 @@
     const r = c[0] === 'T' ? '10' : c[0];
     const s = c[1];
     const red = s === 'h' || s === 'd' ? 'red' : '';
-    return `<div class="card face ${red} ${extra}" data-c="${c}"><span class="cr">${r}<i>${SUIT[s]}</i></span><span class="cs">${SUIT[s]}</span><span class="cr br">${r}<i>${SUIT[s]}</i></span></div>`;
+    return `<div class="card face ${red} s-${s} ${extra}" data-c="${c}"><span class="cr">${r}<i>${SUIT[s]}</i></span><span class="cs">${SUIT[s]}</span><span class="cr br">${r}<i>${SUIT[s]}</i></span></div>`;
   }
   const flipHTML = (c, delay = 0) => `<div class="flip" style="animation-delay:${delay}ms">${cardHTML(c)}<div class="card back"></div></div>`;
 
@@ -738,6 +758,7 @@
         el.q.tag.className = 'act-tag';
         el.q.cards.innerHTML = '';
         el._cardsKey = null;
+        el.q.hint.classList.remove('show');
         betEls[i].innerHTML = ''; betEls[i]._amt = -1;
         continue;
       }
@@ -747,7 +768,7 @@
       el.classList.toggle('offline', !st.connected);
       el.classList.toggle('turn', !!(h && h.toAct === i && !results));
       el.classList.toggle('winner', winSeats.has(i));
-      el.q.emoji.textContent = AVATARS[st.avatar % AVATARS.length];
+      el.q.emoji.textContent = avLetter(st.avatar);
       el.q.avatar.style.background = avBg(st.avatar);
       el.q.nm.innerHTML = esc(st.name) + (st.isHost ? '<span class="host" title="Vært">👑</span>' : '');
       el.q.ch.textContent = st.inHand && st.allIn && !results ? 'ALL-IN' : st.chips === 0 && !st.inHand ? 'Ingen chips' : st.sittingOut && !st.inHand ? 'Pause' : fmt(st.chips) + ' kr';
@@ -778,6 +799,12 @@
         el._cardsKey = key;
       }
       el.q.cards.classList.toggle('shown', !st.isYou && st.cards.some((c) => c !== '??'));
+      // navnet på din hånd under dine kort
+      if (st.isYou) {
+        const mh = !results && st.inHand && !st.folded ? myHandNow() : null;
+        el.q.hint.textContent = mh ? mh.name : '';
+        el.q.hint.classList.toggle('show', !!mh);
+      } else el.q.hint.classList.remove('show');
 
       // indsats
       const bet = betEls[i];
@@ -1028,7 +1055,7 @@
     const d = document.createElement('div');
     d.className = 'm ' + m.kind;
     if (m.kind === 'chat') {
-      d.innerHTML = `<span class="av" style="background:${avBg(m.avatar)}">${AVATARS[m.avatar % AVATARS.length]}</span><span><b>${esc(m.name)}</b>${esc(m.text)}</span>`;
+      d.innerHTML = `<span class="av chipav" style="background:${avBg(m.avatar)}">${avLetter(m.avatar)}</span><span><b>${esc(m.name)}</b>${esc(m.text)}</span>`;
     } else d.textContent = m.text;
     log.appendChild(d);
     while (log.children.length > 200) log.firstChild.remove();
@@ -1091,7 +1118,7 @@
           const pct = p.stats.hands ? Math.round((p.stats.won / p.stats.hands) * 100) : 0;
           const net = p.stats.net;
           return `<tr>
-            <td>${AVATARS[p.avatar % AVATARS.length]} ${esc(p.name)}${p.isYou ? ' <span style="color:var(--muted)">(dig)</span>' : ''}</td>
+            <td><span class="st-av chipav" style="background:${avBg(p.avatar)}">${avLetter(p.avatar)}</span> ${esc(p.name)}${p.isYou ? ' <span style="color:var(--muted)">(dig)</span>' : ''}</td>
             <td class="num">${p.stats.hands}</td>
             <td class="num">${p.stats.won} <span style="color:var(--muted)">(${pct}%)</span></td>
             <td class="num">${fmt(p.stats.biggestPot)}</td>
@@ -1120,7 +1147,7 @@
     catch (e) { toast(`Koden er ${state.code}`); }
   });
 
-  const setSoundIcon = () => { $('#soundBtn').textContent = soundOn ? '🔊' : '🔇'; };
+  const setSoundIcon = () => { $('#soundLbl').textContent = soundOn ? 'Lyd: til' : 'Lyd: fra'; };
   setSoundIcon();
   $('#soundBtn').addEventListener('click', () => { soundOn = !soundOn; store.set('poker.sound', soundOn); setSoundIcon(); if (soundOn) { Sound.unlock(); Sound.chips(3); } });
 
@@ -1159,6 +1186,193 @@
     requestAnimationFrame(frame);
   }
   setInterval(() => { if (state && !$('#game').hidden) renderBlinds(); }, 1000);
+
+  // ==========================================================
+  // Menu ved bordet (☰): håndrangering, udseende m.m.
+  // ==========================================================
+  function openDrawer() {
+    renderDrawer();
+    $('#drawer').classList.add('open');
+    $('#drawerShade').hidden = false;
+  }
+  function closeDrawer() {
+    $('#drawer').classList.remove('open');
+    $('#drawerShade').hidden = true;
+  }
+  function renderDrawer() {
+    if (!state) return;
+    const st = state.settings;
+    const meSeat = state.seats[state.you.seat];
+    $('#drTable').innerHTML = `<b>${esc(st.name || 'Bord')}</b><small>Blinds ${fmt(st.sb)}/${fmt(st.bb)} · buy-in ${fmt(st.minBuy)}–${fmtKr(st.maxBuy)} · kode ${state.code}</small>`;
+    const canBuy = meSeat && state.you.canTopUp && meSeat.chips < st.maxBuy;
+    $('#drBuy').hidden = !canBuy;
+    $('#drPause').hidden = !meSeat || meSeat.chips === 0;
+    if (meSeat) $('#drPause').textContent = meSeat.sittingOut ? 'Spil med igen' : 'Hold pause';
+    $('#soundLbl').textContent = soundOn ? 'Lyd: til' : 'Lyd: fra';
+  }
+  $('#menuBtn').addEventListener('click', openDrawer);
+  $('#drawerShade').addEventListener('click', closeDrawer);
+  $('#drClose').addEventListener('click', closeDrawer);
+  $('#drRanks').addEventListener('click', () => { closeDrawer(); openRanks(); });
+  $('#drStyle').addEventListener('click', () => { closeDrawer(); openStyle(); });
+  $('#drChat').addEventListener('click', () => {
+    closeDrawer();
+    $('#side').classList.add('open');
+    $('#chatDot').hidden = true;
+    $$('.side-tab')[0].click();
+  });
+  $('#drStats').addEventListener('click', () => {
+    closeDrawer();
+    $('#side').classList.add('open');
+    $$('.side-tab')[1].click();
+  });
+  $('#drLink').addEventListener('click', () => { closeDrawer(); $('#codeBtn').click(); });
+  $('#drBuy').addEventListener('click', () => {
+    closeDrawer();
+    const meSeat = state && state.seats[state.you.seat];
+    if (meSeat) openBuy('topup', state.settings, meSeat.chips);
+  });
+  $('#drPause').addEventListener('click', () => {
+    const meSeat = state && state.seats[state.you.seat];
+    if (meSeat) socket.emit('sitout', !meSeat.sittingOut);
+    closeDrawer();
+  });
+
+  // ---------- håndrangering ----------
+  const RANK_EXAMPLES = [
+    ['Royal flush', 'Es, konge, dame, knægt og 10 i samme kulør', ['As', 'Ks', 'Qs', 'Js', 'Ts']],
+    ['Straight flush', 'Fem kort i træk i samme kulør', ['9h', '8h', '7h', '6h', '5h']],
+    ['Fire ens', 'Fire kort med samme værdi', ['Kc', 'Kh', 'Kd', 'Ks', '3c']],
+    ['Fuldt hus', 'Tre ens og et par', ['Qs', 'Qh', 'Qd', '7c', '7h']],
+    ['Flush', 'Fem kort i samme kulør', ['Ad', 'Jd', '8d', '6d', '2d']],
+    ['Straight', 'Fem kort i træk', ['Tc', '9d', '8h', '7s', '6c']],
+    ['Tre ens', 'Tre kort med samme værdi', ['8s', '8h', '8d', 'Kc', '4s']],
+    ['To par', 'To forskellige par', ['Js', 'Jd', '5c', '5h', 'As']],
+    ['Et par', 'To kort med samme værdi', ['Ah', 'Ad', '9c', '6s', '3h']],
+    ['Højeste kort', 'Ingen af ovenstående – højeste kort tæller', ['Ks', 'Jh', '8d', '5c', '2s']],
+  ];
+  function openRanks() {
+    const mine = myHandNow();
+    const rowIdx = mine ? (mine.score[0] === 8 ? (mine.score[1] === 14 ? 0 : 1) : 9 - mine.score[0]) : -1;
+    $('#ranksMine').innerHTML = mine ? `Din hånd lige nu: <b>${esc(mine.name)}</b>` : 'Når du har kort, bliver din hånd fremhævet her.';
+    $('#ranksList').innerHTML = RANK_EXAMPLES.map(([name, desc, cards], i) => `
+      <div class="rank-row ${i === rowIdx ? 'mine' : ''}">
+        <div class="rank-no">${i + 1}</div>
+        <div class="rank-txt"><b>${name}</b><small>${desc}</small></div>
+        <div class="rank-cards">${cards.map((c) => cardHTML(c)).join('')}</div>
+      </div>`).join('');
+    $('#ranksModal').hidden = false;
+  }
+
+  // lille håndevaluering i browseren (samme regler som serveren)
+  const RV = (c) => '23456789TJQKA'.indexOf(c[0]) + 2;
+  const R1 = { 2: 'to', 3: 'tre', 4: 'fire', 5: 'fem', 6: 'seks', 7: 'syv', 8: 'otte', 9: 'ni', 10: 'ti', 11: 'knægt', 12: 'dame', 13: 'konge', 14: 'es' };
+  const RM = { 2: 'toere', 3: 'treere', 4: 'firere', 5: 'femmere', 6: 'seksere', 7: 'syvere', 8: 'ottere', 9: 'niere', 10: 'tiere', 11: 'knægte', 12: 'damer', 13: 'konger', 14: 'esser' };
+  function groupsOf(vals) {
+    const cnt = {};
+    for (const v of vals) cnt[v] = (cnt[v] || 0) + 1;
+    return Object.entries(cnt).map(([v, c]) => [c, +v]).sort((a, b) => b[0] - a[0] || b[1] - a[1]);
+  }
+  function eval5c(cards) {
+    const vals = cards.map(RV).sort((a, b) => b - a);
+    const flush = cards.every((c) => c[1] === cards[0][1]);
+    let sh = 0;
+    if (new Set(vals).size === 5) { if (vals[0] - vals[4] === 4) sh = vals[0]; else if (vals[0] === 14 && vals[1] === 5) sh = 5; }
+    const g = groupsOf(vals);
+    if (sh && flush) return [8, sh];
+    if (g[0][0] === 4) return [7, g[0][1], g[1][1]];
+    if (g[0][0] === 3 && g[1][0] === 2) return [6, g[0][1], g[1][1]];
+    if (flush) return [5, ...vals];
+    if (sh) return [4, sh];
+    if (g[0][0] === 3) return [3, g[0][1], g[1][1], g[2][1]];
+    if (g[0][0] === 2 && g[1][0] === 2) return [2, g[0][1], g[1][1], g[2][1]];
+    if (g[0][0] === 2) return [1, g[0][1], g[1][1], g[2][1], g[3][1]];
+    return [0, ...vals];
+  }
+  const cmpS = (a, b) => { for (let i = 0; i < Math.max(a.length, b.length); i++) { const d = (a[i] || 0) - (b[i] || 0); if (d) return d; } return 0; };
+  function nameOf(s) {
+    switch (s[0]) {
+      case 8: return s[1] === 14 ? 'Royal flush' : `Straight flush til ${R1[s[1]]}`;
+      case 7: return `Fire ens, ${RM[s[1]]}`;
+      case 6: return `Fuldt hus, ${RM[s[1]]} over ${RM[s[2]]}`;
+      case 5: return `Flush, ${R1[s[1]]}-høj`;
+      case 4: return `Straight til ${R1[s[1]]}`;
+      case 3: return `Tre ens, ${RM[s[1]]}`;
+      case 2: return `To par, ${RM[s[1]]} og ${RM[s[2]]}`;
+      case 1: return `Et par ${RM[s[1]]}`;
+      default: return `Højeste kort: ${R1[s[1]]}`;
+    }
+  }
+  function evalAny(cards) {
+    if (cards.length < 5) {
+      const g = groupsOf(cards.map(RV));
+      if (g[0][0] >= 3) return { score: [3, g[0][1]], name: nameOf([3, g[0][1]]) };
+      if (g[0][0] === 2 && g[1] && g[1][0] === 2) return { score: [2, g[0][1], g[1][1]], name: nameOf([2, g[0][1], g[1][1]]) };
+      if (g[0][0] === 2) return { score: [1, g[0][1]], name: nameOf([1, g[0][1]]) };
+      return { score: [0, g[0][1]], name: nameOf([0, g[0][1]]) };
+    }
+    let best = null;
+    const n = cards.length;
+    for (let a = 0; a < n - 4; a++) for (let b = a + 1; b < n - 3; b++) for (let c = b + 1; c < n - 2; c++) for (let d = c + 1; d < n - 1; d++) for (let e = d + 1; e < n; e++) {
+      const sc = eval5c([cards[a], cards[b], cards[c], cards[d], cards[e]]);
+      if (!best || cmpS(sc, best) > 0) best = sc;
+    }
+    return { score: best, name: nameOf(best) };
+  }
+  function myHandNow() {
+    if (!state || !state.hand) return null;
+    const meSeat = state.seats[state.you.seat];
+    if (!meSeat || !meSeat.inHand || meSeat.folded) return null;
+    const hole = meSeat.cards.filter((c) => c && c !== '??');
+    if (hole.length < 2) return null;
+    return evalAny([...hole, ...state.hand.board]);
+  }
+
+  // ---------- udseende ----------
+  const FELTS = [
+    ['Grøn', ['#1f8a4c', '#0f5a30', '#07361c']], ['Blå', ['#2a6db5', '#164a85', '#0a2a52']],
+    ['Rød', ['#a3303b', '#6e1a24', '#3d0c13']], ['Lilla', ['#6b3fa3', '#44236e', '#24103d']],
+    ['Turkis', ['#1f8f8a', '#0f5e5a', '#063734']], ['Sort', ['#3a3f45', '#202428', '#0d0f11']],
+  ];
+  const BACKS = [
+    ['Rød', ['#b3263a', '#7c1022']], ['Blå', ['#2457b3', '#122f6e']], ['Sort', ['#3a3d44', '#121317']],
+    ['Grøn', ['#1e8a4e', '#0c4f2a']], ['Lilla', ['#7a3fc0', '#40206e']], ['Guld', ['#c9a24a', '#7d5d1c']],
+  ];
+  const CHIPSETS = ['Klassisk', 'Neon', 'Luksus'];
+  let prefs = Object.assign({ felt: 0, back: 0, chips: 0, deck4: false }, store.get('poker.prefs', {}));
+  function applyPrefs() {
+    const f = FELTS[prefs.felt % FELTS.length][1];
+    const b = BACKS[prefs.back % BACKS.length][1];
+    const r = document.documentElement.style;
+    r.setProperty('--felt-1', f[0]); r.setProperty('--felt-2', f[1]); r.setProperty('--felt-3', f[2]);
+    r.setProperty('--back-1', b[0]); r.setProperty('--back-2', b[1]);
+    document.body.classList.toggle('deck4', !!prefs.deck4);
+    document.body.classList.remove('chips-0', 'chips-1', 'chips-2');
+    document.body.classList.add('chips-' + (prefs.chips % CHIPSETS.length));
+  }
+  function setPrefs(p, save = true) {
+    prefs = Object.assign(prefs, p);
+    store.set('poker.prefs', prefs);
+    applyPrefs();
+    if (save && socket.connected) socket.emit('setPrefs', prefs);
+    if (!$('#styleModal').hidden) renderStyle();
+  }
+  function openStyle() { renderStyle(); $('#styleModal').hidden = false; }
+  function renderStyle() {
+    $('#stFelt').innerHTML = FELTS.map(([n, c], i) => `<button type="button" class="sw felt-sw ${i === prefs.felt ? 'on' : ''}" data-felt="${i}" style="background:radial-gradient(ellipse at 50% 40%, ${c[0]}, ${c[2]})"><span>${n}</span></button>`).join('');
+    $('#stBack').innerHTML = BACKS.map(([n, c], i) => `<button type="button" class="sw back-sw ${i === prefs.back ? 'on' : ''}" data-back="${i}"><div class="card back" style="--back-1:${c[0]};--back-2:${c[1]}"></div><span>${n}</span></button>`).join('');
+    $('#stDeck').innerHTML = [[false, '2 farver'], [true, '4 farver']].map(([v, n]) => `<button type="button" class="sw deck-sw ${!!prefs.deck4 === v ? 'on' : ''}" data-deck="${v ? 1 : 0}"><div class="mini-cards ${v ? 'd4' : ''}">${['As', 'Kh', 'Qd', 'Jc'].map((c) => cardHTML(c)).join('')}</div><span>${n}</span></button>`).join('');
+    $('#stChips').innerHTML = CHIPSETS.map((n, i) => `<button type="button" class="sw chip-sw ${i === prefs.chips ? 'on' : ''}" data-chips="${i}"><div class="chip-demo chips-${i}">${chipStack(1630, 4)}</div><span>${n}</span></button>`).join('');
+  }
+  $('#styleModal').addEventListener('click', (e) => {
+    const b = e.target.closest('.sw');
+    if (!b) return;
+    if (b.dataset.felt) setPrefs({ felt: +b.dataset.felt });
+    else if (b.dataset.back) setPrefs({ back: +b.dataset.back });
+    else if (b.dataset.deck) setPrefs({ deck4: b.dataset.deck === '1' });
+    else if (b.dataset.chips) setPrefs({ chips: +b.dataset.chips });
+  });
+  applyPrefs();
 
   // ==========================================================
   // Forbindelse

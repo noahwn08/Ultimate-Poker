@@ -21,7 +21,7 @@ const BLIND_LEVELS = [
 const RANKS = '23456789TJQKA';
 const SUITS = 'shdc';
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-const AVATAR_COUNT = 12;
+const AVATAR_COUNT = 29 * 8; // 29 bogstaver (A–Å) × 8 chipfarver
 
 const RANK_ONE = { 2: 'to', 3: 'tre', 4: 'fire', 5: 'fem', 6: 'seks', 7: 'syv', 8: 'otte', 9: 'ni', 10: 'ti', 11: 'knægt', 12: 'dame', 13: 'konge', 14: 'es' };
 const RANK_MANY = { 2: 'toere', 3: 'treere', 4: 'firere', 5: 'femmere', 6: 'seksere', 7: 'syvere', 8: 'ottere', 9: 'niere', 10: 'tiere', 11: 'knægte', 12: 'damer', 13: 'konger', 14: 'esser' };
@@ -217,6 +217,7 @@ function publicUser(u) {
   return {
     id: u.id, nick: u.nick, avatar: u.avatar, balance: u.balance, suggested: u.suggested || '',
     bonusAt: (u.lastBonus || 0) + DAY_MS, seatedAt: seatedAt.get(u.id) || null, storage: USE_KV, serverNow: Date.now(),
+    prefs: u.prefs || null,
   };
 }
 
@@ -1015,6 +1016,15 @@ function createServer() {
       saveUsers([u]);
       updateBoard(u);
       cb({ ok: true, user: publicUser(u) });
+    });
+
+    // personligt udseende (bord, kort, chips) gemmes på profilen
+    socket.on('setPrefs', (d) => {
+      const u = me();
+      if (!u || !d) return;
+      const int = (v, max) => Math.max(0, Math.min(max, Math.floor(Number(v)) || 0));
+      u.prefs = { felt: int(d.felt, 7), back: int(d.back, 7), chips: int(d.chips, 3), deck4: !!d.deck4 };
+      saveUsers([u]);
     });
 
     socket.on('claimBonus', (cb) => {

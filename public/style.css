@@ -191,7 +191,7 @@ button { cursor: pointer; }
     radial-gradient(circle at 50% 50%, rgba(255,255,255,.18) 0 18%, transparent 19%),
     repeating-linear-gradient(45deg, rgba(255,255,255,.12) 0 calc(var(--u) * .25), transparent calc(var(--u) * .25) calc(var(--u) * .7)),
     repeating-linear-gradient(-45deg, rgba(255,255,255,.12) 0 calc(var(--u) * .25), transparent calc(var(--u) * .25) calc(var(--u) * .7)),
-    linear-gradient(160deg, #b3263a, #7c1022);
+    linear-gradient(160deg, var(--back-1, #b3263a), var(--back-2, #7c1022));
   border: calc(var(--cw) * .06) solid #fbf8f2;
 }
 .card.win { box-shadow: 0 0 0 calc(var(--u) * .22) var(--gold), 0 0 calc(var(--u) * 1.6) rgba(231,196,114,.85); transform: translateY(calc(var(--u) * -.5)); }
@@ -586,3 +586,118 @@ button { cursor: pointer; }
 .menu-grid { grid-template-columns: minmax(0, 1fr) 320px; }
 .panel, .trow, .t-main { min-width: 0; }
 @media (max-width: 820px) { .menu-grid { grid-template-columns: minmax(0, 1fr); } .menu { padding: 12px 4px 24px; } }
+
+/* ==========================================================
+   v4: menu ved bordet, håndrangering, udseende, chip-avatarer
+   ========================================================== */
+/* chip-avatarer */
+.chipav { color: #fff; font-family: var(--serif); font-weight: 800; text-shadow: 0 1px 2px rgba(0,0,0,.55); line-height: 1; display: inline-grid; place-items: center; border-radius: 50%; }
+.seat .avatar.chipav { font-size: calc(var(--u) * 2.9); }
+.seat .avatar .emoji { filter: none; }
+.me-av.chipav { font-size: 19px; }
+.lb .lb-av.chipav { font-size: 13px; }
+.chat-log .m.chat .av.chipav { font-size: 11px; }
+.st-av { width: 22px; height: 22px; font-size: 11px; vertical-align: middle; margin-right: 4px; }
+#avatarPick { display: flex; gap: 14px; align-items: center; }
+.av-preview { width: 92px; height: 92px; font-size: 40px; flex: none; box-shadow: 0 8px 20px rgba(0,0,0,.5); }
+.av-side { flex: 1; min-width: 0; }
+.letter-grid { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; }
+.letter-grid .lt { aspect-ratio: 1; border-radius: 8px; border: 1px solid var(--line); background: rgba(255,255,255,.04); font-weight: 800; font-size: 13px; padding: 0; }
+.letter-grid .lt.sel { background: var(--gold); color: #2a1d05; border-color: var(--gold); }
+.color-row { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+.color-row .cl { width: 30px; height: 30px; border-radius: 50%; border: 2px solid transparent; padding: 0; }
+.color-row .cl.sel { border-color: #fff; box-shadow: 0 0 0 2px var(--gold); }
+
+/* menu-knap og skuffe */
+.menu-btn { font-size: 20px; }
+.drawer-shade { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 140; }
+.drawer { position: fixed; left: 0; top: 0; bottom: 0; width: min(340px, 88vw); z-index: 150; background: linear-gradient(180deg, #13201a, #0a110e);
+  border-right: 1px solid rgba(231,196,114,.25); transform: translateX(-105%); transition: transform .25s cubic-bezier(.3,.9,.3,1); display: flex; flex-direction: column;
+  padding: 14px 12px; padding-top: max(14px, env(safe-area-inset-top)); overflow-y: auto; box-shadow: 20px 0 50px rgba(0,0,0,.5); }
+.drawer.open { transform: none; }
+.dr-head { display: flex; align-items: flex-start; gap: 8px; padding: 4px 6px 14px; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+.dr-table { flex: 1; }
+.dr-table b { display: block; font-size: 17px; }
+.dr-table small { color: var(--muted); font-size: 12px; line-height: 1.4; }
+.dr-close { border: 0; background: transparent; font-size: 18px; width: 34px; height: 34px; }
+.dr-group { display: flex; flex-direction: column; gap: 2px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.dr-group:last-child { border-bottom: 0; }
+.dr-item { display: flex; align-items: center; gap: 12px; border: 0; background: transparent; text-align: left; padding: 12px 10px; border-radius: 10px; font-size: 15px; font-weight: 600; }
+.dr-item:hover { background: rgba(255,255,255,.06); }
+.dr-item > span:first-child { width: 26px; text-align: center; font-size: 18px; }
+.dr-item .plain { font-weight: 600; }
+.dr-item.danger { color: #ff9aa8; }
+
+/* håndrangering */
+.modal-card.wide { width: min(640px, 100%); }
+.ranks-mine { background: rgba(231,196,114,.1); border: 1px solid rgba(231,196,114,.35); border-radius: 12px; padding: 10px 12px; font-size: 14px; margin-bottom: 12px; }
+.ranks-mine b { color: #fbe7b4; }
+.ranks-list { display: flex; flex-direction: column; gap: 6px; }
+.rank-row { display: grid; grid-template-columns: 26px 1fr auto; gap: 12px; align-items: center; padding: 8px 10px; border-radius: 12px; background: rgba(255,255,255,.03); border: 1px solid transparent; }
+.rank-row.mine { border-color: var(--gold); background: rgba(231,196,114,.12); box-shadow: 0 0 18px rgba(231,196,114,.15); }
+.rank-no { font-weight: 800; color: var(--muted); text-align: center; }
+.rank-row.mine .rank-no { color: var(--gold); }
+.rank-txt b { display: block; font-size: 15px; }
+.rank-txt small { color: var(--muted); font-size: 12px; }
+.rank-cards { display: flex; gap: 3px; }
+.modal .card { --cw: 30px; flex: none; }
+.modal .card .cr { font-size: 10px; }
+.modal .card .cs { font-size: 17px; }
+
+/* udseende */
+.sw-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.sw { border: 2px solid var(--line); background: rgba(255,255,255,.03); border-radius: 12px; padding: 6px; display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 70px; }
+.sw > span { font-size: 12px; color: var(--muted); font-weight: 600; }
+.sw.on { border-color: var(--gold); background: rgba(231,196,114,.1); }
+.sw.on > span { color: #fbe7b4; }
+.felt-sw { width: 78px; height: 56px; justify-content: flex-end; box-shadow: inset 0 0 14px rgba(0,0,0,.6); }
+.felt-sw > span { color: #fff; text-shadow: 0 1px 2px #000; }
+.back-sw .card { --cw: 32px; }
+.mini-cards { display: flex; gap: 2px; }
+.mini-cards .card { --cw: 26px; }
+.chip-demo { height: 44px; display: flex; align-items: flex-end; --u: 9px; }
+
+/* 4-farvet kortsæt */
+body.deck4 .card.s-d, .mini-cards.d4 .card.s-d { color: #1f5fd1; }
+body.deck4 .card.s-c, .mini-cards.d4 .card.s-c { color: #13894a; }
+.mini-cards:not(.d4) .card.s-d { color: #d3192f; }
+.mini-cards:not(.d4) .card.s-c { color: #15171a; }
+
+/* chip-sæt via variabler (nærmeste .chips-N vinder) */
+.chips-0 { --ks: #fff; --k1c: #f2f2ee; --k1d: #9c9c94; --k1s: #3a7bd5; --k5c: #d22c3c; --k5d: #7a1320; --k25c: #1e9b54; --k25d: #0c5a2e; --k100c: #24262b; --k100d: #050506; --k500c: #7b3fc4; --k500d: #3f1a6e; --k1000c: #e3a72f; --k1000d: #8a5f10; }
+.chips-1 { --ks: #e9fbff; --k1c: #e9fbff; --k1d: #79aecb; --k1s: #00c2ff; --k5c: #ff2e63; --k5d: #a10f37; --k25c: #00d68f; --k25d: #00754e; --k100c: #14141f; --k100d: #000; --k500c: #9d4dff; --k500d: #5420a8; --k1000c: #ffd60a; --k1000d: #a38900; }
+.chips-2 { --ks: #e7c472; --k1c: #f3ead7; --k1d: #a8987a; --k1s: #b8903c; --k5c: #7a1626; --k5d: #3a0711; --k25c: #145238; --k25d: #062619; --k100c: #151515; --k100d: #000; --k500c: #3f2570; --k500d: #1d0f36; --k1000c: #c9a24a; --k1000d: #7d5d1c; }
+.chip {
+  background:
+    radial-gradient(ellipse at 50% 50%, var(--c) 0 34%, var(--ks, #fff) 35% 39%, transparent 40%),
+    repeating-conic-gradient(from 10deg, var(--c) 0 22deg, var(--ks, #fff) 22deg 33deg);
+}
+.chip.c1 { --c: var(--k1c, #f2f2ee); --d: var(--k1d, #9c9c94);
+  background: radial-gradient(ellipse at 50% 50%, var(--c) 0 34%, var(--k1s, #3a7bd5) 35% 39%, transparent 40%), repeating-conic-gradient(from 10deg, var(--c) 0 22deg, var(--k1s, #3a7bd5) 22deg 33deg); }
+.chip.c5 { --c: var(--k5c, #d22c3c); --d: var(--k5d, #7a1320); }
+.chip.c25 { --c: var(--k25c, #1e9b54); --d: var(--k25d, #0c5a2e); }
+.chip.c100 { --c: var(--k100c, #24262b); --d: var(--k100d, #050506); }
+.chip.c500 { --c: var(--k500c, #7b3fc4); --d: var(--k500d, #3f1a6e); }
+.chip.c1000 { --c: var(--k1000c, #e3a72f); --d: var(--k1000d, #8a5f10); }
+
+/* din hånd under dine kort */
+.hand-hint { position: absolute; z-index: 5; left: calc(100% - 1.6 * var(--u)); top: calc(50% + 4.6 * var(--u)); white-space: nowrap;
+  background: rgba(0,0,0,.72); border: 1px solid rgba(231,196,114,.45); color: #fbe7b4; border-radius: 99px; padding: calc(var(--u) * .2) calc(var(--u) * .8);
+  font-size: max(10px, calc(var(--u) * 1.05)); font-weight: 700; opacity: 0; transform: translateY(4px); transition: opacity .25s, transform .25s; pointer-events: none; }
+.hand-hint.show { opacity: 1; transform: none; }
+
+@media (max-width: 640px) {
+  .letter-grid { grid-template-columns: repeat(8, 1fr); }
+  .av-preview { width: 70px; height: 70px; font-size: 30px; }
+  .rank-row { grid-template-columns: 22px 1fr; }
+  .rank-cards { grid-column: 2; }
+  .modal .card { --cw: 26px; }
+}
+.modal { --u: 5px; }
+/* tidsringen skal kun være en ring rundt om avataren */
+.ring {
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - var(--u) * .6), #000 calc(100% - var(--u) * .55));
+  mask: radial-gradient(farthest-side, transparent calc(100% - var(--u) * .6), #000 calc(100% - var(--u) * .55));
+}
+.dr-item { padding: 12px 14px; }
+.dr-item > span:first-child { width: auto; text-align: left; font-size: inherit; }

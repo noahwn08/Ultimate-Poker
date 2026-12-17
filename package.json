@@ -1,6 +1,6 @@
 {
   "name": "poker-bord",
-  "version": "3.0.0",
+  "version": "4.1.0",
   "description": "Texas Hold'em-pokerbord til dig og dine venner (spillepenge)",
   "main": "server.js",
   "scripts": {
