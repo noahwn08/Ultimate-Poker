@@ -463,6 +463,7 @@
     $('#lobby').hidden = true;
     $('#game').hidden = false;
     $('#chatLog').innerHTML = '';
+    $('#game').classList.remove('side-off');
     resetTable();
     renderBalance();
   }
@@ -1006,8 +1007,7 @@
       else info = 'Venter…';
       parts.push(`<div class="ab-info">${info}</div>`);
       const btns = [];
-      if (state.you.canTopUp && me.chips === 0) btns.push(`<button class="btn btn-gold" id="rebuyBtn">Køb ind igen</button>`);
-      else if (state.you.canTopUp && me.chips < state.settings.maxBuy) btns.push(`<button class="btn btn-ghost btn-small" id="rebuyBtn">＋ Køb flere chips</button>`);
+      if (state.you.canTopUp && me.chips === 0) btns.push(`<button class="btn btn-gold" id="rebuyBtn">Køb flere chips</button>`);
       if (me.chips > 0) btns.push(`<button class="btn btn-ghost btn-small" id="sitBtn">${me.sittingOut ? '▶ Spil med igen' : '⏸ Hold pause'}</button>`);
       if (btns.length) parts.push(`<div class="ab-row">${btns.join('')}</div>`);
     }
@@ -1151,8 +1151,21 @@
   setSoundIcon();
   $('#soundBtn').addEventListener('click', () => { soundOn = !soundOn; store.set('poker.sound', soundOn); setSoundIcon(); if (soundOn) { Sound.unlock(); Sound.chips(3); } });
 
-  $('#sideBtn').addEventListener('click', () => { $('#side').classList.add('open'); unread = false; $('#chatDot').hidden = true; });
-  $('#sideClose').addEventListener('click', () => $('#side').classList.remove('open'));
+  // chat og statistik: vises automatisk, kan lukkes og åbnes igen fra menuen
+  const isNarrow = () => window.matchMedia('(max-width: 980px)').matches;
+  function showSide(tab) {
+    $('#game').classList.remove('side-off');
+    if (isNarrow()) $('#side').classList.add('open');
+    if (tab != null) $$('.side-tab')[tab].click();
+    unread = false;
+    $('#chatDot').hidden = true;
+  }
+  function hideSide() {
+    $('#side').classList.remove('open');
+    if (!isNarrow()) $('#game').classList.add('side-off');
+  }
+  $('#sideBtn').addEventListener('click', () => showSide());
+  $('#sideClose').addEventListener('click', hideSide);
 
   $('#leaveBtn').addEventListener('click', () => {
     if (!confirm('Vil du rejse dig? Dine chips går tilbage til din balance.')) return;
@@ -1204,7 +1217,7 @@
     const st = state.settings;
     const meSeat = state.seats[state.you.seat];
     $('#drTable').innerHTML = `<b>${esc(st.name || 'Bord')}</b><small>Blinds ${fmt(st.sb)}/${fmt(st.bb)} · buy-in ${fmt(st.minBuy)}–${fmtKr(st.maxBuy)} · kode ${state.code}</small>`;
-    const canBuy = meSeat && state.you.canTopUp && meSeat.chips < st.maxBuy;
+    const canBuy = meSeat && state.you.canTopUp && meSeat.chips === 0;
     $('#drBuy').hidden = !canBuy;
     $('#drPause').hidden = !meSeat || meSeat.chips === 0;
     if (meSeat) $('#drPause').textContent = meSeat.sittingOut ? 'Spil med igen' : 'Hold pause';
@@ -1215,17 +1228,8 @@
   $('#drClose').addEventListener('click', closeDrawer);
   $('#drRanks').addEventListener('click', () => { closeDrawer(); openRanks(); });
   $('#drStyle').addEventListener('click', () => { closeDrawer(); openStyle(); });
-  $('#drChat').addEventListener('click', () => {
-    closeDrawer();
-    $('#side').classList.add('open');
-    $('#chatDot').hidden = true;
-    $$('.side-tab')[0].click();
-  });
-  $('#drStats').addEventListener('click', () => {
-    closeDrawer();
-    $('#side').classList.add('open');
-    $$('.side-tab')[1].click();
-  });
+  $('#drChat').addEventListener('click', () => { closeDrawer(); showSide(0); });
+  $('#drStats').addEventListener('click', () => { closeDrawer(); showSide(1); });
   $('#drLink').addEventListener('click', () => { closeDrawer(); $('#codeBtn').click(); });
   $('#drBuy').addEventListener('click', () => {
     closeDrawer();

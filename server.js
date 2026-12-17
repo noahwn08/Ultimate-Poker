@@ -380,6 +380,7 @@ class Table {
     const u = p.user;
     const say = (t) => { if (p.socketId) this.io.to(p.socketId).emit('toast', t); };
     amount = Math.floor(Number(amount) || 0);
+    if (p.chips > 0) return say('Du kan først købe flere chips, når du er løbet tør');
     if (!this.canTopUp(p)) return say('Vent til hånden er færdig');
     if (amount <= 0) return say('Vælg et beløb');
     if (p.chips + amount > st.maxBuy) return say(`Du må højst have ${st.maxBuy.toLocaleString('da-DK')} kr på bordet`);

@@ -701,3 +701,9 @@ body.deck4 .card.s-c, .mini-cards.d4 .card.s-c { color: #13894a; }
 }
 .dr-item { padding: 12px 14px; }
 .dr-item > span:first-child { width: auto; text-align: left; font-size: inherit; }
+/* chat/statistik kan lukkes og åbnes igen */
+.side-close { display: block; }
+@media (min-width: 981px) {
+  #game.side-off .side { display: none; }
+  #game.side-off .side-toggle { display: block; }
+}
