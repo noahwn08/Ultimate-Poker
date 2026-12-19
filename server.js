@@ -141,7 +141,7 @@ function makeCode(tables) {
 // Gemmes i Upstash (gratis), hvis UPSTASH_REDIS_REST_URL og UPSTASH_REDIS_REST_TOKEN
 // er sat. Ellers gemmes alt kun i hukommelsen (nulstilles når serveren sover).
 // ---------------------------------------------------------------------------
-const START_BONUS = 10000;
+const START_BONUS = 5000;
 const DAILY_BONUS = 5000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const KV_URL = (process.env.UPSTASH_REDIS_REST_URL || '').replace(/\/$/, '');
@@ -254,13 +254,13 @@ const BOT_STYLES = {
 };
 // [stil, navn, avatar (farve × 29 + bogstav)]
 const BOT_LIST = [
-  ['tight', 'Kim', 6 * 29 + 5],
-  ['aggressive', 'Martin', 0 * 29 + 21],
-  ['station', 'Jens', 2 * 29 + 10],
-  ['balanced', 'Lotte', 1 * 29 + 1],
-  ['tight', 'Asgar', 4 * 29 + 17],
+  ['tight', 'Forsigtige Frida', 6 * 29 + 5],
+  ['aggressive', 'Vilde Viktor', 0 * 29 + 21],
+  ['station', 'Kalde-Karl', 2 * 29 + 10],
+  ['balanced', 'Balancerede Bo', 1 * 29 + 1],
+  ['tight', 'Rolige Rita', 4 * 29 + 17],
 ];
-const LEARN_REWARD = 3500;
+const LEARN_REWARD = 5000;
 const AGGR = ['raise', 'bet', 'allin'];
 const LEARN_MISSIONS = [
   {
@@ -1371,7 +1371,7 @@ function createServer() {
       const u = me();
       if (!u || !d) return;
       const int = (v, max) => Math.max(0, Math.min(max, Math.floor(Number(v)) || 0));
-      u.prefs = { felt: int(d.felt, 7), back: int(d.back, 7), chips: int(d.chips, 3), deck4: !!d.deck4 };
+      u.prefs = { felt: int(d.felt, 31), back: int(d.back, 31), chips: int(d.chips, 15), deck4: !!d.deck4, pat: int(d.pat, 15), rail: int(d.rail, 15), bg: int(d.bg, 15) };
       saveUsers([u]);
     });
 
