@@ -254,13 +254,13 @@ const BOT_STYLES = {
 };
 // [stil, navn, avatar (farve × 29 + bogstav)]
 const BOT_LIST = [
-  ['tight', 'Forsigtige Frida', 6 * 29 + 5],
-  ['aggressive', 'Vilde Viktor', 0 * 29 + 21],
-  ['station', 'Kalde-Karl', 2 * 29 + 10],
-  ['balanced', 'Balancerede Bo', 1 * 29 + 1],
-  ['tight', 'Rolige Rita', 4 * 29 + 17],
+  ['tight', 'Kim', 6 * 29 + 5],
+  ['aggressive', 'Martin', 0 * 29 + 21],
+  ['station', 'Jens', 2 * 29 + 10],
+  ['balanced', 'Lotte', 1 * 29 + 1],
+  ['tight', 'Asgar', 4 * 29 + 17],
 ];
-const LEARN_REWARD = 1500;
+const LEARN_REWARD = 3500;
 const AGGR = ['raise', 'bet', 'allin'];
 const LEARN_MISSIONS = [
   {
