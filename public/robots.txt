@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://ultimate-poker.onrender.com/sitemap.xml

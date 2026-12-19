@@ -4,7 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0b1410">
-  <title>Pokerbord</title>
+  <title>Ultimate Poker – gratis Texas Hold'em med vennerne</title>
+  <meta name="description" content="Ultimate Poker er et gratis Texas Hold'em-pokerspil i browseren. Log ind med Google, få gratis coins hver dag, opret dine egne borde og spil mod dine venner. Kun spillepenge.">
+  <link rel="canonical" href="https://ultimate-poker.onrender.com/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Ultimate Poker">
+  <meta property="og:title" content="Ultimate Poker – gratis Texas Hold'em med vennerne">
+  <meta property="og:description" content="Gratis poker i browseren. Opret et bord, inviter dine venner og spil om spillepenge.">
+  <meta property="og:url" content="https://ultimate-poker.onrender.com/">
+  <meta property="og:locale" content="da_DK">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>♠️</text></svg>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -21,7 +29,7 @@
   <div class="lobby-card" id="loginView" hidden>
     <div class="brand">
       <div class="brand-suits"><span>♠</span><span class="r">♥</span><span class="r">♦</span><span>♣</span></div>
-      <h1>Pokerbord</h1>
+      <h1>Ultimate Poker</h1>
       <p>Texas Hold'em med vennerne · kun spillepenge</p>
     </div>
     <div class="login-perks">
@@ -52,10 +60,16 @@
       <button class="me-chip" id="meEdit" title="Redigér profil"><span class="me-av" id="meAv"></span><span class="me-txt"><b id="meNick"></b><small>Redigér profil</small></span></button>
       <div class="coins" title="Din balance"><span class="coin">🪙</span><b id="meBalance">0 kr</b></div>
       <button class="btn btn-gold btn-small bonus" id="bonusBtn">🎁</button>
+      <button class="btn btn-small admin-btn" id="adminBtn" hidden>Admin</button>
       <button class="icon-btn" id="logoutBtn" title="Log ud">⏏</button>
     </header>
     <div class="menu-grid">
       <section class="panel">
+        <div class="learn-banner">
+          <div class="lb-ico">🎓</div>
+          <div class="lb-txt"><b>Lær at spille poker</b><small id="learnProg">Spil mod bots og klar 7 missioner</small><small class="lb-reward" id="learnReward">Belønning: 5.000 kr</small></div>
+          <button class="btn btn-gold btn-small" id="learnBtn">Start øvebord</button>
+        </div>
         <div class="panel-head">
           <h2>Åbne borde</h2>
           <button class="btn btn-gold btn-small" id="newTableBtn">＋ Opret bord</button>
@@ -143,6 +157,7 @@
       <button class="dr-item" id="drPause">Hold pause</button>
       <button class="dr-item" id="soundBtn"><span id="soundLbl">Lyd: til</span></button>
       <button class="dr-item" id="drLink">Kopiér invitationslink</button>
+      <button class="dr-item" id="drAdmin" hidden>Admin</button>
     </div>
     <div class="dr-group">
       <button class="dr-item danger" id="leaveBtn">Rejs dig fra bordet</button>
@@ -150,13 +165,14 @@
   </nav>
   <main class="layout">
     <div class="stage">
+      <div class="learn-box" id="learnBox" hidden></div>
       <div class="table-wrap">
         <div class="table" id="table">
           <div class="table-base">
             <div class="rail">
               <div class="felt">
                 <div class="felt-line"></div>
-                <div class="felt-logo"><span>♠</span> POKERBORD <span class="r">♥</span></div>
+                <div class="felt-logo"><span>♠</span> ULTIMATE POKER <span class="r">♥</span></div>
               </div>
             </div>
           </div>
@@ -171,6 +187,7 @@
           <div class="fx" id="fx"></div>
         </div>
       </div>
+      <div class="coach" id="coach" hidden></div>
       <div class="action-bar" id="actionBar"></div>
     </div>
 
@@ -217,6 +234,41 @@
     <div class="field"><span>Kortenes forside</span><div class="sw-row" id="stDeck"></div></div>
     <div class="field"><span>Chips</span><div class="sw-row" id="stChips"></div></div>
     <div class="modal-actions"><button class="btn btn-gold" data-close>Færdig</button></div>
+  </div>
+</div>
+
+<!-- mission klaret -->
+<div class="learn-done" id="learnDone" hidden>
+  <div class="ld-card"><div class="ld-check">✓</div><div class="ld-title" id="ldTitle"></div><div class="ld-sub" id="ldSub"></div></div>
+</div>
+
+<!-- besked fra admin -->
+<div class="announce" id="announce" hidden></div>
+
+<!-- admin -->
+<div class="modal" id="adminModal" hidden>
+  <div class="modal-card admin">
+    <div class="adm-top"><h2>Admin</h2><small id="admOnline"></small></div>
+    <div class="adm-tabs">
+      <button class="adm-tab active" data-tab="users">Spillere</button>
+      <button class="adm-tab" data-tab="tables">Borde</button>
+      <button class="adm-tab" data-tab="msg">Besked</button>
+      <button class="adm-tab" data-tab="log">Log</button>
+    </div>
+    <div class="adm-pane" data-pane="users">
+      <div class="adm-split">
+        <div class="adm-list"><input id="admSearch" placeholder="Søg efter spiller…" autocomplete="off"><div id="admUsers"></div></div>
+        <div class="adm-detail" id="admDetail"></div>
+      </div>
+    </div>
+    <div class="adm-pane" data-pane="tables" hidden><div id="admTables"></div></div>
+    <div class="adm-pane" data-pane="msg" hidden>
+      <p class="hint">Beskeden vises for alle, der er online lige nu – både i lobbyen og ved bordene.</p>
+      <textarea id="admMsg" maxlength="200" rows="3" placeholder="Fx: Serveren genstarter om 5 minutter"></textarea>
+      <div class="modal-actions"><button class="btn btn-gold" id="admSend">Send til alle</button></div>
+    </div>
+    <div class="adm-pane" data-pane="log" hidden><div id="admLog"></div></div>
+    <div class="modal-actions"><button class="btn btn-ghost" data-close>Luk</button></div>
   </div>
 </div>
 <div class="toast" id="toast"></div>

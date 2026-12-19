@@ -184,6 +184,8 @@
       loadBoard();
     }));
     $('#newTableBtn').addEventListener('click', openCreate);
+    $('#learnBtn').addEventListener('click', startPractice);
+    $('#adminBtn').addEventListener('click', () => openAdmin());
     $('#codeForm').addEventListener('submit', (e) => {
       e.preventDefault();
       const code = $('#codeInput').value.trim().toUpperCase();
@@ -255,6 +257,11 @@
     $('#meAv').style.background = avBg(u.avatar || 0);
     renderBalance();
     renderBonus();
+    $('#adminBtn').hidden = !u.isAdmin;
+    $('#drAdmin').hidden = !u.isAdmin;
+    const li = Math.min((u.learn && u.learn.idx) || 0, 7);
+    $('#learnProg').textContent = u.grad ? 'Gennemført 🎓 – øv dig igen når som helst' : li ? `Du er nået til mission ${li + 1} af 7` : 'Spil mod bots og klar 7 missioner';
+    $('#learnReward').hidden = !!(u.learn && u.learn.rewarded);
   }
   function renderBalance() {
     if (!me) return;
@@ -325,7 +332,7 @@
       $('#leaderboard').innerHTML = rows.length ? rows.map((r, i) => `
         <li class="${r.you ? 'you' : ''}"><span class="rank">${['🥇', '🥈', '🥉'][i] || i + 1}</span>
         <span class="lb-av chipav" style="background:${avBg(r.avatar)}">${avLetter(r.avatar)}</span>
-        <span class="lb-nm">${esc(r.nick)}</span><b>${fmtKr(r.worth)}</b></li>`).join('') : '<li class="empty">Ingen endnu</li>';
+        <span class="lb-nm">${esc(r.nick)}${r.grad ? ' 🎓' : ''}</span><b>${fmtKr(r.worth)}</b></li>`).join('') : '<li class="empty">Ingen endnu</li>';
     });
   }
 
@@ -771,7 +778,7 @@
       el.classList.toggle('winner', winSeats.has(i));
       el.q.emoji.textContent = avLetter(st.avatar);
       el.q.avatar.style.background = avBg(st.avatar);
-      el.q.nm.innerHTML = esc(st.name) + (st.isHost ? '<span class="host" title="Vært">👑</span>' : '');
+      el.q.nm.innerHTML = esc(st.name) + (st.isBot ? ' <span class="bot-tag">BOT</span>' : st.isHost && !state.practice ? '<span class="host" title="Vært">👑</span>' : '');
       el.q.ch.textContent = st.inHand && st.allIn && !results ? 'ALL-IN' : st.chips === 0 && !st.inHand ? 'Ingen chips' : st.sittingOut && !st.inHand ? 'Pause' : fmt(st.chips) + ' kr';
 
       // tag over avataren
@@ -880,6 +887,7 @@
 
     renderWait();
     renderActionBar();
+    renderLearn();
     if (!$('#side-stats').hidden) renderStats();
   }
 
@@ -911,6 +919,8 @@
           : `<p>Venter på at ${esc(host ? host.name : 'værten')} starter spillet</p>`}`;
       const sb = $('#startBtn');
       if (sb) sb.onclick = () => socket.emit('start');
+    } else if (!state.hand && state.practice) {
+      box.hidden = true;
     } else if (!state.hand) {
       box.hidden = false;
       box.innerHTML = `<h3>Venter på flere spillere…</h3><p>Der skal være mindst 2 spillere med chips, der ikke holder pause.</p><div class="big-code">${state.code}</div>`;
@@ -928,7 +938,7 @@
     const a = state.actions;
     const inLive = h && !h.results && me.inHand && !me.folded && !me.allIn;
     const toActName = h && h.toAct != null && state.seats[h.toAct] ? state.seats[h.toAct].name : '';
-    const sig = JSON.stringify([!!a && !actionSent, a, inLive, preAction, me.chips, me.sittingOut, me.inHand, me.folded, me.allIn, state.started, h && h.id, h && h.street, h && !!h.results, toActName]);
+    const sig = JSON.stringify([!!a && !actionSent, a, inLive, preAction, me.chips, me.sittingOut, me.inHand, me.folded, me.allIn, me.shown, state.started, h && h.id, h && h.street, h && !!h.results, toActName]);
     if (sig === abSig) return;
     abSig = sig;
 
@@ -1007,7 +1017,9 @@
       else info = 'Venter…';
       parts.push(`<div class="ab-info">${info}</div>`);
       const btns = [];
-      if (state.you.canTopUp && me.chips === 0) btns.push(`<button class="btn btn-gold" id="rebuyBtn">Køb flere chips</button>`);
+      const wonQuiet = h && h.results && !h.results.showdown && h.results.winners.some((w) => w.seat === state.you.seat);
+      if (h && me.inHand && !me.shown && (me.folded || wonQuiet)) btns.push(`<button class="btn btn-blue btn-small" id="showBtn">Vis mine kort</button>`);
+      if (state.you.canTopUp && me.chips === 0) btns.push(`<button class="btn btn-gold" id="rebuyBtn">${state.practice ? 'Få nye øvechips' : 'Køb flere chips'}</button>`);
       if (me.chips > 0) btns.push(`<button class="btn btn-ghost btn-small" id="sitBtn">${me.sittingOut ? '▶ Spil med igen' : '⏸ Hold pause'}</button>`);
       if (btns.length) parts.push(`<div class="ab-row">${btns.join('')}</div>`);
     }
@@ -1021,7 +1033,9 @@
       renderActionBar();
     }));
     const rb = $('#rebuyBtn');
-    if (rb) rb.onclick = () => openBuy('topup', state.settings, me.chips);
+    if (rb) rb.onclick = () => (state.practice ? socket.emit('topup', state.practice.stack) : openBuy('topup', state.settings, me.chips));
+    const shb = $('#showBtn');
+    if (shb) shb.onclick = () => { socket.emit('showCards'); shb.disabled = true; };
     const sb = $('#sitBtn');
     if (sb) sb.onclick = () => socket.emit('sitout', !me.sittingOut);
   }
@@ -1168,7 +1182,7 @@
   $('#sideClose').addEventListener('click', hideSide);
 
   $('#leaveBtn').addEventListener('click', () => {
-    if (!confirm('Vil du rejse dig? Dine chips går tilbage til din balance.')) return;
+    if (!confirm(state && state.practice ? 'Vil du forlade øvebordet? Dine missioner er gemt.' : 'Vil du rejse dig? Dine chips går tilbage til din balance.')) return;
     socket.emit('leave', (u) => { if (u) setMe(u); showMenu(); });
   });
 
@@ -1176,8 +1190,8 @@
   function flashTitle() {
     if (titleTimer) return;
     let on = false;
-    titleTimer = setInterval(() => { document.title = (on = !on) ? '🔔 Din tur!' : 'Pokerbord'; }, 900);
-    const stop = () => { clearInterval(titleTimer); titleTimer = null; document.title = 'Pokerbord'; document.removeEventListener('visibilitychange', stop); };
+    titleTimer = setInterval(() => { document.title = (on = !on) ? '🔔 Din tur!' : 'Ultimate Poker'; }, 900);
+    const stop = () => { clearInterval(titleTimer); titleTimer = null; document.title = 'Ultimate Poker'; document.removeEventListener('visibilitychange', stop); };
     document.addEventListener('visibilitychange', stop);
   }
 
@@ -1222,6 +1236,8 @@
     $('#drPause').hidden = !meSeat || meSeat.chips === 0;
     if (meSeat) $('#drPause').textContent = meSeat.sittingOut ? 'Spil med igen' : 'Hold pause';
     $('#soundLbl').textContent = soundOn ? 'Lyd: til' : 'Lyd: fra';
+    $('#leaveBtn').textContent = state.practice ? 'Forlad øvebordet' : 'Rejs dig fra bordet';
+    $('#drLink').hidden = !!state.practice;
   }
   $('#menuBtn').addEventListener('click', openDrawer);
   $('#drawerShade').addEventListener('click', closeDrawer);
@@ -1231,10 +1247,12 @@
   $('#drChat').addEventListener('click', () => { closeDrawer(); showSide(0); });
   $('#drStats').addEventListener('click', () => { closeDrawer(); showSide(1); });
   $('#drLink').addEventListener('click', () => { closeDrawer(); $('#codeBtn').click(); });
+  $('#drAdmin').addEventListener('click', () => { closeDrawer(); openAdmin(); });
   $('#drBuy').addEventListener('click', () => {
     closeDrawer();
     const meSeat = state && state.seats[state.you.seat];
-    if (meSeat) openBuy('topup', state.settings, meSeat.chips);
+    if (meSeat && state.practice) socket.emit('topup', state.practice.stack);
+    else if (meSeat) openBuy('topup', state.settings, meSeat.chips);
   });
   $('#drPause').addEventListener('click', () => {
     const meSeat = state && state.seats[state.you.seat];
@@ -1377,6 +1395,230 @@
     else if (b.dataset.chips) setPrefs({ chips: +b.dataset.chips });
   });
   applyPrefs();
+
+  // ==========================================================
+  // Lær poker: missioner og træner
+  // ==========================================================
+  const chenOf = (cards) => {
+    const RVv = (c) => '23456789TJQKA'.indexOf(c[0]) + 2;
+    const v = cards.map(RVv).sort((a, b) => b - a);
+    const pts = (r) => (r === 14 ? 10 : r === 13 ? 8 : r === 12 ? 7 : r === 11 ? 6 : r / 2);
+    let sc = pts(v[0]);
+    if (v[0] === v[1]) sc = Math.max(5, sc * 2);
+    if (cards[0][1] === cards[1][1]) sc += 2;
+    const gap = v[0] - v[1] - 1;
+    if (v[0] !== v[1]) {
+      sc -= gap <= 0 ? 0 : gap === 1 ? 1 : gap === 2 ? 2 : gap === 3 ? 4 : 5;
+      if (gap <= 1 && v[0] < 12) sc += 1;
+    }
+    return Math.ceil(sc);
+  };
+  const prettyC = (c) => (c[0] === 'T' ? '10' : c[0]) + SUIT[c[1]];
+
+  function coachText() {
+    if (!state || !state.practice) return '';
+    const h = state.hand;
+    const meSeat = state.seats[state.you.seat];
+    if (!meSeat) return '';
+    if (!h) return 'Hånden starter om lidt…';
+    const a = state.actions && !actionSent ? state.actions : null;
+    const hole = (meSeat.cards || []).filter((c) => c && c !== '??');
+    if (h.results) {
+      const w = h.results.winners;
+      const mine = w.find((x) => x.seat === state.you.seat);
+      if (mine) return h.results.showdown ? `Flot! Du vandt ${fmtKr(mine.amount)} med ${String(mine.handName || 'den bedste hånd').toLowerCase()}.` : `Flot! Alle andre foldede, så du vandt ${fmtKr(mine.amount)} uden at vise dine kort.`;
+      if (meSeat.folded) return 'Du foldede denne hånd. Det er helt normalt – de fleste hænder skal foldes.';
+      const top = w[0];
+      const wn = state.seats[top.seat] ? state.seats[top.seat].name : 'En anden';
+      const myName = h.results.handNames && h.results.handNames[state.you.seat];
+      return `${wn} vandt med ${String(top.handName || 'den bedste hånd').toLowerCase()}${myName ? `, som slår din ${myName.toLowerCase()}` : ''}.`;
+    }
+    if (!a) {
+      if (meSeat.folded) return 'Du har foldet. Se hvordan de andre spiller hånden færdig.';
+      if (meSeat.allIn) return 'Du er all-in – nu kan du kun vente og se.';
+      return 'Vent på din tur, og læg mærke til, hvad de andre gør.';
+    }
+    if (hole.length < 2) return '';
+    const hn = hole.map(prettyC).join(' ');
+    const odds = a.toCall > 0 ? ` Det koster ${fmtKr(a.toCall)} at være med om en pot på ${fmtKr(a.potTotal + a.toCall)}.` : '';
+    if (!h.board.length) {
+      const chen = chenOf(hole);
+      if (chen >= 9) return `${hn} er en stærk starthånd. Hæv for at få flere penge i potten!`;
+      if (chen >= 6) return a.canCheck ? `${hn} er en okay hånd. Check og se floppet gratis.` : `${hn} er en spilbar hånd. Call, hvis det ikke er for dyrt.${odds}`;
+      return a.canCheck ? `${hn} er en svag hånd, men du kan checke gratis – så gør det.` : `${hn} er en svag starthånd. Fold den – det gør de bedste spillere også.`;
+    }
+    const mh = evalAny([...hole, ...h.board]);
+    let cat = mh.score[0];
+    let name = mh.name.toLowerCase();
+    if (cat === 1) {
+      const pr = mh.score[1];
+      const onBoard = h.board.filter((c) => '23456789TJQKA'.indexOf(c[0]) + 2 === pr).length >= 2;
+      if (onBoard) { cat = 0; name = 'kun det par, der ligger på bordet'; }
+    }
+    if (cat >= 2) return `Du har ${name} – en stærk hånd. Byd eller hæv!${odds}`;
+    if (cat === 1) return a.canCheck ? `Du har ${name}. Byd ca. halvdelen af potten, så dårligere hænder betaler dig.` : `Du har ${name}. Det er ofte nok til at calle.${odds}`;
+    return a.canCheck ? 'Du har ikke ramt noget endnu. Check og se næste kort gratis.' : `Du har ${name}. Fold, medmindre du vil bluffe.${odds}`;
+  }
+
+  function renderLearn() {
+    const box = $('#learnBox');
+    const coach = $('#coach');
+    const pr = state && state.practice;
+    document.body.classList.toggle('practice', !!pr);
+    $('#codeBtn').hidden = !!pr;
+    if (!pr) { box.hidden = true; coach.hidden = true; return; }
+    box.hidden = false;
+    const done = pr.idx >= pr.total;
+    const m = pr.missions[Math.min(pr.idx, pr.total - 1)];
+    const dots = pr.missions.map((_, i) => `<i class="${i < pr.idx ? 'ok' : i === pr.idx ? 'now' : ''}"></i>`).join('');
+    let prog = '';
+    if (pr.progress) prog = `<div class="lb-prog">Hænder: <b>${pr.progress.hands}/${pr.progress.of}</b> · chips: <b>${fmt(pr.progress.chips)}</b> (start ${fmt(pr.progress.start)})</div>`;
+    box.innerHTML = done
+      ? `<div class="lx-head"><span class="lx-tag">Lær poker</span><span class="dots">${dots}</span></div><b>Alle missioner er klaret! 🎓</b><small>Du kan blive ved med at øve dig, eller gå til de rigtige borde.</small>`
+      : `<div class="lx-head"><span class="lx-tag">Mission ${pr.idx + 1}/${pr.total}</span><span class="dots">${dots}</span></div><b>${esc(m.title)}</b><small>${esc(m.tip)}</small>${prog}`;
+    const t = coachText();
+    coach.hidden = !t;
+    coach.innerHTML = t ? `<span class="coach-av">🧑‍🏫</span><span>${esc(t)}</span>` : '';
+  }
+
+  socket.on('learn', (d) => {
+    Sound.win();
+    const ov = $('#learnDone');
+    $('#ldTitle').textContent = d.finished ? 'Du har klaret alle missioner! 🎓' : `Mission ${d.done}/${d.total} klaret!`;
+    $('#ldSub').innerHTML = esc(d.title) + (d.reward ? `<br><b>+${fmtKr(d.reward)}</b> er sat ind på din balance` : '');
+    ov.hidden = false;
+    clearTimeout(ov._t);
+    ov._t = setTimeout(() => { ov.hidden = true; }, d.finished ? 6000 : 3000);
+  });
+  $('#learnDone').addEventListener('click', () => { $('#learnDone').hidden = true; });
+
+  function startPractice() {
+    socket.emit('practice:start', { bots: 3 }, (r) => {
+      if (!r || r.error) return toast(r ? r.error : 'Noget gik galt');
+      showGame();
+    });
+  }
+
+  // ==========================================================
+  // Admin-panel
+  // ==========================================================
+  let adminUsers = [];
+  let adminSel = null;
+  function openAdmin(tab = 'users') {
+    $('#adminModal').hidden = false;
+    adminTab(tab);
+  }
+  function adminTab(tab) {
+    $$('#adminModal .adm-tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+    $$('#adminModal .adm-pane').forEach((p) => { p.hidden = p.dataset.pane !== tab; });
+    if (tab === 'users') loadAdminUsers();
+    if (tab === 'tables') loadAdminTables();
+    if (tab === 'log') loadAdminLog();
+  }
+  $$('#adminModal .adm-tab').forEach((b) => b.addEventListener('click', () => adminTab(b.dataset.tab)));
+  const ago = (t) => {
+    if (!t) return 'aldrig';
+    const m = Math.round((Date.now() - t) / 60000);
+    if (m < 60) return `${m} min siden`;
+    const hh = Math.round(m / 60);
+    return hh < 48 ? `${hh} t siden` : `${Math.round(hh / 24)} dage siden`;
+  };
+  function loadAdminUsers() {
+    socket.emit('admin:users', (r) => {
+      if (!r || r.error) return toast(r ? r.error : 'Fejl');
+      adminUsers = r.rows;
+      $('#admOnline').textContent = `${r.online} online · ${r.rows.length} spillere i alt`;
+      renderAdminUsers();
+    });
+  }
+  function renderAdminUsers() {
+    const q = $('#admSearch').value.trim().toLowerCase();
+    const rows = adminUsers.filter((u) => !q || u.nick.toLowerCase().includes(q));
+    $('#admUsers').innerHTML = rows.map((u) => `
+      <button class="adm-user ${adminSel === u.id ? 'sel' : ''}" data-id="${u.id}">
+        <span class="lb-av chipav" style="background:${avBg(u.avatar)}">${avLetter(u.avatar)}</span>
+        <span class="au-nm">${esc(u.nick)}${u.grad ? ' 🎓' : ''}${u.online ? ' <i class="on-dot"></i>' : ''}</span>
+        <b>${fmtKr(u.balance)}</b>
+      </button>`).join('') || '<p class="hint">Ingen spillere fundet</p>';
+    renderAdminDetail();
+  }
+  function renderAdminDetail() {
+    const u = adminUsers.find((x) => x.id === adminSel);
+    const el = $('#admDetail');
+    if (!u) { el.innerHTML = '<p class="hint">Vælg en spiller i listen.</p>'; return; }
+    el.innerHTML = `
+      <div class="ad-head"><span class="me-av chipav" style="background:${avBg(u.avatar)}">${avLetter(u.avatar)}</span><div><b>${esc(u.nick)}</b><small>${u.online ? 'Online nu' : 'Offline'}${u.seatedAt ? ` · sidder ved bord ${u.seatedAt}` : ''}</small></div></div>
+      <div class="ad-grid">
+        <div><small>Balance</small><b>${fmtKr(u.balance)}</b></div>
+        <div><small>Chips ved bord</small><b>${fmtKr(u.tableChips)}</b></div>
+        <div><small>Sidste bonus</small><b>${ago(u.lastBonus)}</b></div>
+        <div><small>Oprettet</small><b>${ago(u.created)}</b></div>
+        <div><small>Lær poker</small><b>${u.learn ? Math.min(u.learn.idx, 7) : 0}/7${u.grad ? ' 🎓' : ''}</b></div>
+      </div>
+      <div class="ad-row"><input type="number" id="adAmt" placeholder="Beløb, fx 10000" inputmode="numeric"><button class="btn btn-gold btn-small" id="adGive">Giv</button><button class="btn btn-small" id="adTake">Tag</button></div>
+      <div class="ad-row"><input id="adNick" maxlength="14" placeholder="Nyt kaldenavn"><button class="btn btn-small" id="adRename">Omdøb</button></div>
+      <div class="ad-row"><button class="btn btn-small" id="adBonus">Nulstil dagsbonus</button></div>`;
+    const done = (r) => {
+      if (!r || r.error) return toast(r ? r.error : 'Fejl');
+      const i = adminUsers.findIndex((x) => x.id === r.user.id);
+      if (i >= 0) adminUsers[i] = r.user;
+      toast('Gemt ✓');
+      renderAdminUsers();
+    };
+    $('#adGive').onclick = () => socket.emit('admin:coins', { id: u.id, delta: Math.abs(+$('#adAmt').value || 0) }, done);
+    $('#adTake').onclick = () => socket.emit('admin:coins', { id: u.id, delta: -Math.abs(+$('#adAmt').value || 0) }, done);
+    $('#adRename').onclick = () => socket.emit('admin:rename', { id: u.id, nick: $('#adNick').value }, done);
+    $('#adBonus').onclick = () => socket.emit('admin:bonus', { id: u.id }, done);
+  }
+  $('#admUsers').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-id]');
+    if (!b) return;
+    adminSel = b.dataset.id;
+    renderAdminUsers();
+  });
+  $('#admSearch').addEventListener('input', renderAdminUsers);
+  function loadAdminTables() {
+    socket.emit('admin:tables', (r) => {
+      if (!r || r.error) return toast(r ? r.error : 'Fejl');
+      $('#admTables').innerHTML = r.rows.length ? r.rows.map((t) => `
+        <div class="adm-table">
+          <div><b>${esc(t.name)}</b> <small>${t.code}${t.practice ? ' · øvebord' : t.isPublic ? ' · offentligt' : ' · privat'} · blinds ${fmt(t.sb)}/${fmt(t.bb)}</small>
+          <div class="at-players">${t.players.map((p) => `<span>${esc(p.name)}${p.bot ? ' (bot)' : ''} · ${fmt(p.chips)}</span>`).join('') || '<span>Ingen spillere</span>'}</div></div>
+          <button class="btn btn-small danger-btn" data-close="${t.code}">Luk bord</button>
+        </div>`).join('') : '<p class="hint">Der er ingen borde lige nu.</p>';
+      $$('#admTables [data-close]').forEach((b) => b.addEventListener('click', () => {
+        if (!confirm('Luk bordet? Alle får deres chips tilbage på balancen.')) return;
+        socket.emit('admin:close', { code: b.dataset.close }, (x) => { if (x && x.error) toast(x.error); else { toast('Bordet er lukket'); loadAdminTables(); } });
+      }));
+    });
+  }
+  $('#admSend').addEventListener('click', () => {
+    socket.emit('admin:announce', { text: $('#admMsg').value }, (r) => {
+      if (!r || r.error) return toast(r ? r.error : 'Fejl');
+      $('#admMsg').value = '';
+      toast('Beskeden er sendt til alle');
+    });
+  });
+  function loadAdminLog() {
+    socket.emit('admin:log', (r) => {
+      if (!r || r.error) return toast(r ? r.error : 'Fejl');
+      $('#admLog').innerHTML = r.rows.length ? r.rows.map((x) => `<div class="log-row"><small>${new Date(x.t).toLocaleString('da-DK', { dateStyle: 'short', timeStyle: 'short' })} · ${esc(x.by)}</small>${esc(x.text)}</div>`).join('') : '<p class="hint">Ingen handlinger endnu.</p>';
+    });
+  }
+
+  // beskeder fra serveren
+  socket.on('announce', (d) => {
+    const el = $('#announce');
+    el.innerHTML = `<b>📣 ${esc(d.from)}:</b> ${esc(d.text)}`;
+    el.hidden = false;
+    Sound.msg();
+    clearTimeout(el._t);
+    el._t = setTimeout(() => { el.hidden = true; }, 9000);
+    addChat({ kind: 'info', text: `📣 ${d.from}: ${d.text}` });
+  });
+  $('#announce').addEventListener('click', () => { $('#announce').hidden = true; });
+  socket.on('kicked', (t) => { toast(t); socket.emit('me', (u) => { if (u) setMe(u); showMenu(); }); });
+  socket.on('profile', (u) => { if (u) setMe(u); });
 
   // ==========================================================
   // Forbindelse
