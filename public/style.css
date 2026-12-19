@@ -23,7 +23,7 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
 body {
-  background: radial-gradient(ellipse at 50% 30%, #13261d 0%, #0a1611 45%, #050a08 100%) fixed;
+  background: radial-gradient(ellipse at 50% 30%, var(--bg-1, #13261d) 0%, var(--bg-2, #0a1611) 45%, var(--bg-3, #050a08) 100%) fixed;
   color: var(--text);
   font-family: var(--font);
   -webkit-font-smoothing: antialiased;
@@ -139,7 +139,7 @@ button { cursor: pointer; }
   transform: rotateX(16deg); transform-origin: 50% 60%;
   background:
     radial-gradient(ellipse at 50% 0%, rgba(255,255,255,.18), transparent 55%),
-    linear-gradient(180deg, #3b2617 0%, #24160c 50%, #160d06 100%);
+    linear-gradient(180deg, var(--rail-1, #3b2617) 0%, var(--rail-2, #24160c) 50%, var(--rail-3, #160d06) 100%);
   box-shadow:
     0 calc(var(--u) * 3.5) calc(var(--u) * 6) rgba(0,0,0,.75), 0 0 0 calc(var(--u) * .25) #0b0604,
     inset 0 calc(var(--u) * .3) calc(var(--u) * .2) rgba(255,255,255,.18), inset 0 calc(var(--u) * -.6) calc(var(--u) * 1) rgba(0,0,0,.6);
@@ -147,7 +147,7 @@ button { cursor: pointer; }
 }
 .rail::before { /* træ-kant inderst */
   content: ''; position: absolute; inset: calc(var(--u) * 2); border-radius: calc(var(--u) * 28) / 50%;
-  background: linear-gradient(180deg, #a5753f, #6d4521 60%, #4a2d14);
+  background: linear-gradient(180deg, var(--edge-1, #a5753f), var(--edge-2, #6d4521) 60%, var(--edge-3, #4a2d14));
   box-shadow: inset 0 0 calc(var(--u) * .4) rgba(0,0,0,.6);
 }
 .felt {
@@ -793,3 +793,41 @@ body.deck4 .card.s-c, .mini-cards.d4 .card.s-c { color: #13894a; }
   .learn-banner .btn { width: 100%; }
 }
 @media (max-width: 760px) { .coach { font-size: 12px; padding: 6px 10px; } .coach-av { font-size: 14px; } }
+
+/* ---------- v5.1: flere udseender ---------- */
+.chips-3 { --ks: #ffffff; --k1c: #fbf7f0; --k1d: #b9b2a6; --k1s: #8fb8e8; --k5c: #f08a96; --k5d: #b2505d; --k25c: #84d1ad; --k25d: #4c9474; --k100c: #6d6a80; --k100d: #3e3c4d; --k500c: #b99be6; --k500d: #7a5fae; --k1000c: #f5cd78; --k1000d: #b48d3c; }
+.chips-4 { --ks: #c9a24a; --k1c: #2a2a2d; --k1d: #0c0c0d; --k1s: #c9a24a; --k5c: #1c1c1f; --k5d: #000; --k25c: #2e2e33; --k25d: #0a0a0b; --k100c: #111113; --k100d: #000; --k500c: #3a3a40; --k500d: #121214; --k1000c: #c9a24a; --k1000d: #7d5d1c; }
+.chips-5 { --ks: #eaf6ff; --k1c: #f4fbff; --k1d: #a7c4d6; --k1s: #6fb8e6; --k5c: #4a90d9; --k5d: #24578f; --k25c: #7fd3e0; --k25d: #3c8e9b; --k100c: #1d3a5c; --k100d: #0b1a2c; --k500c: #8aa7ff; --k500d: #4a63b8; --k1000c: #d6e6f2; --k1000d: #8aa3b5; }
+
+/* mønstre på kortenes bagside */
+body.pat-1 .card.back, .sw .card.back.pat-1 {
+  background:
+    repeating-linear-gradient(90deg, rgba(255,255,255,.14) 0 calc(var(--cw) * .05), transparent calc(var(--cw) * .05) calc(var(--cw) * .15)),
+    linear-gradient(160deg, var(--back-1, #b3263a), var(--back-2, #7c1022));
+}
+body.pat-2 .card.back, .sw .card.back.pat-2 {
+  background:
+    radial-gradient(circle, rgba(255,255,255,.24) 0 calc(var(--cw) * .035), transparent calc(var(--cw) * .045)) 0 0 / calc(var(--cw) * .17) calc(var(--cw) * .17),
+    linear-gradient(160deg, var(--back-1, #b3263a), var(--back-2, #7c1022));
+}
+body.pat-3 .card.back, .sw .card.back.pat-3 {
+  background:
+    radial-gradient(circle at 50% 50%, transparent 0 calc(var(--cw) * .17), rgba(255,255,255,.28) calc(var(--cw) * .17) calc(var(--cw) * .2), transparent calc(var(--cw) * .2)),
+    linear-gradient(160deg, var(--back-1, #b3263a), var(--back-2, #7c1022));
+  box-shadow: 0 calc(var(--u, 5px) * .25) calc(var(--u, 5px) * .5) rgba(0,0,0,.45), inset 0 0 0 calc(var(--cw) * .05) rgba(255,255,255,.18);
+}
+.sw .card.back.pat-0 {
+  background:
+    radial-gradient(circle at 50% 50%, rgba(255,255,255,.18) 0 18%, transparent 19%),
+    repeating-linear-gradient(45deg, rgba(255,255,255,.12) 0 calc(var(--u) * .25), transparent calc(var(--u) * .25) calc(var(--u) * .7)),
+    repeating-linear-gradient(-45deg, rgba(255,255,255,.12) 0 calc(var(--u) * .25), transparent calc(var(--u) * .25) calc(var(--u) * .7)),
+    linear-gradient(160deg, var(--back-1, #b3263a), var(--back-2, #7c1022));
+}
+
+/* swatches til baggrund og bordkant */
+.bg-sw { width: 78px; height: 56px; justify-content: flex-end; border-color: rgba(255,255,255,.14); }
+.bg-sw > span { color: #fff; text-shadow: 0 1px 2px #000; }
+.rail-demo { width: 66px; height: 38px; border-radius: 19px; padding: 3px; box-sizing: border-box; box-shadow: 0 2px 6px rgba(0,0,0,.5); }
+.rail-demo > div { width: 100%; height: 100%; border-radius: 16px; padding: 3px; box-sizing: border-box; }
+.rail-demo i { display: block; width: 100%; height: 100%; border-radius: 13px; box-shadow: inset 0 0 6px rgba(0,0,0,.6); }
+#styleModal .field { margin-bottom: 14px; }

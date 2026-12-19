@@ -1355,22 +1355,53 @@
     ['Grøn', ['#1f8a4c', '#0f5a30', '#07361c']], ['Blå', ['#2a6db5', '#164a85', '#0a2a52']],
     ['Rød', ['#a3303b', '#6e1a24', '#3d0c13']], ['Lilla', ['#6b3fa3', '#44236e', '#24103d']],
     ['Turkis', ['#1f8f8a', '#0f5e5a', '#063734']], ['Sort', ['#3a3f45', '#202428', '#0d0f11']],
+    ['Smaragd', ['#17a568', '#0d6e43', '#053d24']], ['Bordeaux', ['#8c2338', '#5e1325', '#360812']],
+    ['Petrol', ['#1d7c80', '#0f5357', '#073134']], ['Natblå', ['#1f3f78', '#122a55', '#081733']],
+    ['Oliven', ['#6b7a2e', '#465219', '#262d0b']], ['Kobber', ['#a8582c', '#723818', '#3e1d0a']],
   ];
   const BACKS = [
     ['Rød', ['#b3263a', '#7c1022']], ['Blå', ['#2457b3', '#122f6e']], ['Sort', ['#3a3d44', '#121317']],
     ['Grøn', ['#1e8a4e', '#0c4f2a']], ['Lilla', ['#7a3fc0', '#40206e']], ['Guld', ['#c9a24a', '#7d5d1c']],
+    ['Orange', ['#e07a2c', '#9a4710']], ['Pink', ['#d9468f', '#8e1c55']], ['Turkis', ['#1fa3a0', '#0b5e5c']],
+    ['Sølv', ['#9aa3ad', '#59616b']], ['Bordeaux', ['#7c1c30', '#420a17']], ['Natblå', ['#1d2f5a', '#0b152e']],
   ];
-  const CHIPSETS = ['Klassisk', 'Neon', 'Luksus'];
-  let prefs = Object.assign({ felt: 0, back: 0, chips: 0, deck4: false }, store.get('poker.prefs', {}));
+  const PATTERNS = ['Ruder', 'Striber', 'Prikker', 'Enkel'];
+  const RAILS = [
+    ['Mørkt træ', ['#3b2617', '#24160c', '#160d06'], ['#a5753f', '#6d4521', '#4a2d14']],
+    ['Lyst træ', ['#6b4a2a', '#4a3119', '#2c1c0d'], ['#e0b47a', '#b8834a', '#8a5a2c']],
+    ['Sort læder', ['#26272a', '#141517', '#08090a'], ['#4a4c50', '#2c2e31', '#1b1c1e']],
+    ['Rødt læder', ['#5e1a22', '#3d0f15', '#22070b'], ['#a33a45', '#73202a', '#4d1219']],
+    ['Guld', ['#3a2e12', '#241c0a', '#140f04'], ['#f0d48c', '#c39a45', '#8a6a24']],
+    ['Hvid', ['#d9d6cf', '#b7b3aa', '#8f8b82'], ['#ffffff', '#ece9e2', '#cfcbc2']],
+  ];
+  const BGS = [
+    ['Skov', ['#13261d', '#0a1611', '#050a08']], ['Kul', ['#1d1f22', '#111214', '#060708']],
+    ['Midnat', ['#13203a', '#0a1222', '#05080f']], ['Bordeaux', ['#2a1218', '#170a0e', '#0a0406']],
+    ['Petrol', ['#0f2527', '#091618', '#040a0b']], ['Aubergine', ['#24152e', '#140b1a', '#08040b']],
+  ];
+  const CHIPSETS = ['Klassisk', 'Neon', 'Luksus', 'Pastel', 'Noir', 'Is'];
+  const PREF_DEF = { felt: 0, back: 0, chips: 0, deck4: false, pat: 0, rail: 0, bg: 0 };
+  let prefs = Object.assign({}, PREF_DEF, store.get('poker.prefs', {}));
+  const pickPref = (list, i) => list[(Number(i) || 0) % list.length];
   function applyPrefs() {
-    const f = FELTS[prefs.felt % FELTS.length][1];
-    const b = BACKS[prefs.back % BACKS.length][1];
+    const f = pickPref(FELTS, prefs.felt)[1];
+    const b = pickPref(BACKS, prefs.back)[1];
+    const rl = pickPref(RAILS, prefs.rail);
+    const bg = pickPref(BGS, prefs.bg)[1];
     const r = document.documentElement.style;
     r.setProperty('--felt-1', f[0]); r.setProperty('--felt-2', f[1]); r.setProperty('--felt-3', f[2]);
     r.setProperty('--back-1', b[0]); r.setProperty('--back-2', b[1]);
-    document.body.classList.toggle('deck4', !!prefs.deck4);
-    document.body.classList.remove('chips-0', 'chips-1', 'chips-2');
-    document.body.classList.add('chips-' + (prefs.chips % CHIPSETS.length));
+    rl[1].forEach((c, i) => r.setProperty('--rail-' + (i + 1), c));
+    rl[2].forEach((c, i) => r.setProperty('--edge-' + (i + 1), c));
+    bg.forEach((c, i) => r.setProperty('--bg-' + (i + 1), c));
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', bg[2]);
+    const cl = document.body.classList;
+    cl.toggle('deck4', !!prefs.deck4);
+    CHIPSETS.forEach((_, i) => cl.remove('chips-' + i));
+    PATTERNS.forEach((_, i) => cl.remove('pat-' + i));
+    cl.add('chips-' + ((Number(prefs.chips) || 0) % CHIPSETS.length));
+    cl.add('pat-' + ((Number(prefs.pat) || 0) % PATTERNS.length));
   }
   function setPrefs(p, save = true) {
     prefs = Object.assign(prefs, p);
@@ -1381,18 +1412,29 @@
   }
   function openStyle() { renderStyle(); $('#styleModal').hidden = false; }
   function renderStyle() {
-    $('#stFelt').innerHTML = FELTS.map(([n, c], i) => `<button type="button" class="sw felt-sw ${i === prefs.felt ? 'on' : ''}" data-felt="${i}" style="background:radial-gradient(ellipse at 50% 40%, ${c[0]}, ${c[2]})"><span>${n}</span></button>`).join('');
-    $('#stBack').innerHTML = BACKS.map(([n, c], i) => `<button type="button" class="sw back-sw ${i === prefs.back ? 'on' : ''}" data-back="${i}"><div class="card back" style="--back-1:${c[0]};--back-2:${c[1]}"></div><span>${n}</span></button>`).join('');
+    const on = (k, i) => (((Number(prefs[k]) || 0) === i) ? 'on' : '');
+    const curFelt = pickPref(FELTS, prefs.felt)[1];
+    const curBack = pickPref(BACKS, prefs.back)[1];
+    $('#stBg').innerHTML = BGS.map(([n, c], i) => `<button type="button" class="sw bg-sw ${on('bg', i)}" data-bg="${i}" style="background:radial-gradient(ellipse at 50% 30%, ${c[0]}, ${c[1]} 55%, ${c[2]})"><span>${n}</span></button>`).join('');
+    $('#stFelt').innerHTML = FELTS.map(([n, c], i) => `<button type="button" class="sw felt-sw ${on('felt', i)}" data-felt="${i}" style="background:radial-gradient(ellipse at 50% 40%, ${c[0]}, ${c[2]})"><span>${n}</span></button>`).join('');
+    $('#stRail').innerHTML = RAILS.map(([n, o, e], i) => `<button type="button" class="sw rail-sw ${on('rail', i)}" data-rail="${i}"><div class="rail-demo" style="background:linear-gradient(180deg, ${o[0]}, ${o[1]} 50%, ${o[2]})"><div style="background:linear-gradient(180deg, ${e[0]}, ${e[1]} 60%, ${e[2]})"><i style="background:radial-gradient(ellipse at 50% 40%, ${curFelt[0]}, ${curFelt[2]})"></i></div></div><span>${n}</span></button>`).join('');
+    $('#stBack').innerHTML = BACKS.map(([n, c], i) => `<button type="button" class="sw back-sw ${on('back', i)}" data-back="${i}"><div class="card back" style="--back-1:${c[0]};--back-2:${c[1]}"></div><span>${n}</span></button>`).join('');
+    $('#stPat').innerHTML = PATTERNS.map((n, i) => `<button type="button" class="sw back-sw ${on('pat', i)}" data-pat="${i}"><div class="card back pat-${i}" style="--back-1:${curBack[0]};--back-2:${curBack[1]}"></div><span>${n}</span></button>`).join('');
     $('#stDeck').innerHTML = [[false, '2 farver'], [true, '4 farver']].map(([v, n]) => `<button type="button" class="sw deck-sw ${!!prefs.deck4 === v ? 'on' : ''}" data-deck="${v ? 1 : 0}"><div class="mini-cards ${v ? 'd4' : ''}">${['As', 'Kh', 'Qd', 'Jc'].map((c) => cardHTML(c)).join('')}</div><span>${n}</span></button>`).join('');
-    $('#stChips').innerHTML = CHIPSETS.map((n, i) => `<button type="button" class="sw chip-sw ${i === prefs.chips ? 'on' : ''}" data-chips="${i}"><div class="chip-demo chips-${i}">${chipStack(1630, 4)}</div><span>${n}</span></button>`).join('');
+    $('#stChips').innerHTML = CHIPSETS.map((n, i) => `<button type="button" class="sw chip-sw ${on('chips', i)}" data-chips="${i}"><div class="chip-demo chips-${i}">${chipStack(1630, 4)}</div><span>${n}</span></button>`).join('');
   }
   $('#styleModal').addEventListener('click', (e) => {
+    if (e.target.closest('#stReset')) { setPrefs(Object.assign({}, PREF_DEF)); return; }
     const b = e.target.closest('.sw');
     if (!b) return;
-    if (b.dataset.felt) setPrefs({ felt: +b.dataset.felt });
-    else if (b.dataset.back) setPrefs({ back: +b.dataset.back });
-    else if (b.dataset.deck) setPrefs({ deck4: b.dataset.deck === '1' });
-    else if (b.dataset.chips) setPrefs({ chips: +b.dataset.chips });
+    const d = b.dataset;
+    if (d.felt) setPrefs({ felt: +d.felt });
+    else if (d.back) setPrefs({ back: +d.back });
+    else if (d.pat) setPrefs({ pat: +d.pat });
+    else if (d.rail) setPrefs({ rail: +d.rail });
+    else if (d.bg) setPrefs({ bg: +d.bg });
+    else if (d.deck) setPrefs({ deck4: d.deck === '1' });
+    else if (d.chips) setPrefs({ chips: +d.chips });
   });
   applyPrefs();
 
