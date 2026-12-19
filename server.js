@@ -141,7 +141,7 @@ function makeCode(tables) {
 // Gemmes i Upstash (gratis), hvis UPSTASH_REDIS_REST_URL og UPSTASH_REDIS_REST_TOKEN
 // er sat. Ellers gemmes alt kun i hukommelsen (nulstilles når serveren sover).
 // ---------------------------------------------------------------------------
-const START_BONUS = 10000;
+const START_BONUS = 5000;
 const DAILY_BONUS = 5000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const KV_URL = (process.env.UPSTASH_REDIS_REST_URL || '').replace(/\/$/, '');
@@ -166,7 +166,9 @@ function memCmd(cmd) {
     case 'DEL': return a.reduce((n, k) => n + (mem.delete(k) ? 1 : 0), 0);
     case 'ZADD': { const z = memZ.get(a[0]) || new Map(); z.set(String(a[2]), +a[1]); memZ.set(a[0], z); return 1; }
     case 'ZREVRANGE': {
-      const z = [...(memZ.get(a[0]) || new Map()).entries()].sort((x, y) => y[1] - x[1]).slice(+a[1], +a[2] + 1);
+      const all = [...(memZ.get(a[0]) || new Map()).entries()].sort((x, y) => y[1] - x[1]);
+      const end = +a[2] < 0 ? all.length + +a[2] : +a[2];
+      const z = all.slice(+a[1], end + 1);
       return a[3] ? z.flatMap(([m, sc]) => [m, String(sc)]) : z.map(([m]) => m);
     }
     default: return null;
@@ -218,6 +220,7 @@ function publicUser(u) {
     id: u.id, nick: u.nick, avatar: u.avatar, balance: u.balance, suggested: u.suggested || '',
     bonusAt: (u.lastBonus || 0) + DAY_MS, seatedAt: seatedAt.get(u.id) || null, storage: USE_KV, serverNow: Date.now(),
     prefs: u.prefs || null,
+    isAdmin: isAdmin(u.id), learn: u.learn || { idx: 0, rewarded: false }, grad: !!u.grad,
   };
 }
 
@@ -241,6 +244,77 @@ async function verifyGoogle(credential) {
 const cleanName = (s) => String(s || '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 14);
 
 // ---------------------------------------------------------------------------
+// Lær poker: bots og missioner
+// ---------------------------------------------------------------------------
+const BOT_STYLES = {
+  tight: { valueBet: 0.6, reraise: 0.75, aggr: 0.6, bluff: 0.05, margin: 0.12, station: false },
+  aggressive: { valueBet: 0.45, reraise: 0.6, aggr: 0.85, bluff: 0.3, margin: 0.0, station: false },
+  station: { valueBet: 0.72, reraise: 0.85, aggr: 0.4, bluff: 0.03, margin: -0.1, station: true },
+  balanced: { valueBet: 0.55, reraise: 0.7, aggr: 0.65, bluff: 0.12, margin: 0.05, station: false },
+};
+// [stil, navn, avatar (farve × 29 + bogstav)]
+const BOT_LIST = [
+  ['tight', 'Forsigtige Frida', 6 * 29 + 5],
+  ['aggressive', 'Vilde Viktor', 0 * 29 + 21],
+  ['station', 'Kalde-Karl', 2 * 29 + 10],
+  ['balanced', 'Balancerede Bo', 1 * 29 + 1],
+  ['tight', 'Rolige Rita', 4 * 29 + 17],
+];
+const LEARN_REWARD = 5000;
+const AGGR = ['raise', 'bet', 'allin'];
+const LEARN_MISSIONS = [
+  {
+    title: 'Vind en hånd med et par eller bedre',
+    tip: 'Et par slår højeste kort. Når du rammer et par med et af dine egne kort, er det ofte værd at spille videre.',
+    rig: 'pair',
+    check: (ev) => ev.type === 'result' && ev.humanWon && ev.showdown && ev.cat >= 1,
+  },
+  {
+    title: 'Fold en svag starthånd før floppet',
+    tip: 'Hænder som 7-2 eller 9-3 i forskellige kulører vinder sjældent. Selv de bedste spillere folder de fleste hænder.',
+    check: (ev) => ev.type === 'action' && ev.street === 'preflop' && ev.act === 'fold' && ev.chen <= 5,
+  },
+  {
+    title: 'Hæv før floppet med en stærk hånd',
+    tip: 'Med fx A-A, K-K, Q-Q, J-J eller A-K skal du hæve. Så kommer der flere penge i potten, mens du er foran.',
+    rig: 'strong',
+    check: (ev) => ev.type === 'action' && ev.street === 'preflop' && AGGR.includes(ev.act) && ev.chen >= 9,
+  },
+  {
+    title: 'Byd på floppet, når du har ramt et par',
+    tip: 'Rammer floppet et af dine kort, så byd ca. halvdelen af potten. Så betaler dårligere hænder dig.',
+    rig: 'flopHit',
+    check: (ev) => ev.type === 'action' && ev.street === 'flop' && AGGR.includes(ev.act) && ev.madePair,
+  },
+  {
+    title: 'Vind en pot uden showdown',
+    tip: 'Byd eller hæv, så de andre folder. Du behøver ikke altid den bedste hånd for at vinde.',
+    check: (ev) => ev.type === 'result' && ev.humanWon && !ev.showdown && ev.aggr,
+  },
+  {
+    title: 'Vind et showdown med to par eller bedre',
+    tip: 'To par, tre ens og bedre er stærke hænder. Byd for værdi, og lad modstanderne betale.',
+    rig: 'set',
+    check: (ev) => ev.type === 'result' && ev.humanWon && ev.showdown && ev.cat >= 2,
+  },
+  {
+    title: 'Spil 15 hænder og slut med flere chips, end du startede med',
+    tip: 'Brug det hele: fold de svage hænder, hæv de stærke, og byd når du rammer.',
+    check: (ev, t) => ev.type === 'handEnd' && t.practice.humanHands - t.practice.learn.startHands >= 15 && ev.chips > t.practice.learn.startChips,
+    progress: (t) => ({
+      hands: Math.min(15, t.practice.humanHands - t.practice.learn.startHands), of: 15,
+      chips: (t.learnUser() || {}).chips || 0, start: t.practice.learn.startChips,
+    }),
+  },
+];
+
+// ---------------------------------------------------------------------------
+// Admin
+// ---------------------------------------------------------------------------
+const ADMIN_IDS = (process.env.ADMIN_IDS || '').split(',').map((x) => x.trim()).filter(Boolean);
+const isAdmin = (id) => ADMIN_IDS.includes(id);
+
+// ---------------------------------------------------------------------------
 // Bordet
 // ---------------------------------------------------------------------------
 class Table {
@@ -262,7 +336,8 @@ class Table {
     this.dealerSeat = -1;
     this.chat = [];
     this.msgId = 0;
-    this.timers = { turn: null, step: null, next: null };
+    this.timers = { turn: null, step: null, next: null, bot: null };
+    this.practice = null; // øvebord med bots
     this.emptySince = null;
     this.speed = 1; // bruges kun af testen
   }
@@ -317,6 +392,7 @@ class Table {
 
   /** Gem chips på bordet, så de kan gives tilbage, hvis serveren genstarter. */
   saveAll() {
+    if (this.practice) return;
     const list = [];
     for (const p of this.players.values()) {
       if (p.cashedOut) continue;
@@ -330,6 +406,11 @@ class Table {
   cashOut(p) {
     if (p.cashedOut) return;
     p.cashedOut = true;
+    if (this.practice) {
+      // øvechips er ikke rigtige coins
+      if (p.user && seatedAt.get(p.user.id) === this.code) seatedAt.delete(p.user.id);
+      return;
+    }
     const u = p.user;
     u.balance += p.chips;
     u.tableChips = 0;
@@ -348,7 +429,7 @@ class Table {
       this.hostToken = next ? next.token : null;
     }
     this.onChange();
-    if (this.players.size === 0) { this.clearTimers(); this.onEmpty(this); }
+    if (this.players.size === 0 || (this.practice && !this.humans().length)) { this.clearTimers(); this.onEmpty(this); }
   }
 
   leave(p) {
@@ -362,6 +443,13 @@ class Table {
       s.action = { type: 'fold' };
       if (h.toAct === p.seat) this.afterAction(p.seat);
       else if (this.liveSeats().length === 1) this.winByFold(this.liveSeats()[0]);
+    }
+    if (this.practice) {
+      // øvebordet lukker, når eleven går
+      this.cashOut(p);
+      this.clearTimers();
+      this.onEmpty(this);
+      return;
     }
     this.system(`${p.name} rejste sig med ${p.chips.toLocaleString('da-DK')} kr`, 'info');
     this.cashOut(p);
@@ -381,6 +469,16 @@ class Table {
     const say = (t) => { if (p.socketId) this.io.to(p.socketId).emit('toast', t); };
     amount = Math.floor(Number(amount) || 0);
     if (p.chips > 0) return say('Du kan først købe flere chips, når du er løbet tør');
+    if (this.practice) {
+      if (!this.canTopUp(p)) return say('Vent til hånden er færdig');
+      p.chips = this.practice.stack;
+      p.basis += this.practice.stack;
+      p.sittingOut = false;
+      this.system(`${p.name} har fået nye øvechips`, 'info');
+      this.maybeStartNext();
+      this.broadcast();
+      return;
+    }
     if (!this.canTopUp(p)) return say('Vent til hånden er færdig');
     if (amount <= 0) return say('Vælg et beløb');
     if (p.chips + amount > st.maxBuy) return say(`Du må højst have ${st.maxBuy.toLocaleString('da-DK')} kr på bordet`);
@@ -439,6 +537,10 @@ class Table {
     // fjern spillere der er gået
     for (const p of [...this.players.values()]) if (p.left) this.removePlayer(p);
     if (!this.players.size) return;
+    if (this.practice) {
+      if (!this.humans().length) return;
+      for (const p of this.players.values()) if (p.isBot && p.chips < this.settings.bb * 2) { p.chips = this.practice.stack; p.basis += this.practice.stack; }
+    }
 
     const seats = this.eligibleSeats();
     if (seats.length < 2) {
@@ -482,6 +584,7 @@ class Table {
     const order = [];
     for (let i = 1; i <= MAX_SEATS; i++) { const s = (this.dealerSeat + i) % MAX_SEATS; if (h.ps[s]) order.push(s); }
     for (let r = 0; r < 2; r++) for (const s of order) h.ps[s].cards.push(h.deck.pop());
+    if (this.practice) this.rigLesson();
 
     this.putIn(sbSeat, Math.min(sb, this.playerAt(sbSeat).chips));
     h.ps[sbSeat].action = { type: 'sb', amount: h.ps[sbSeat].bet };
@@ -544,6 +647,7 @@ class Table {
     h.deadline = Date.now() + extraDelay + this.wait(ms);
     const id = h.id;
     this.timers.turn = setTimeout(() => this.onTimeout(id, seat), extraDelay + this.wait(ms));
+    if (p && p.isBot) this.scheduleBot(seat, extraDelay);
     this.broadcast();
   }
 
@@ -632,6 +736,14 @@ class Table {
         return false;
     }
     s.acted = true;
+    if (AGGR.includes(type) || (s.action && AGGR.includes(s.action.type))) s.aggr = true;
+    if (this.practice && p && !p.isBot && !auto) {
+      const st = h.street;
+      const ev = { type: 'action', street: st, act: s.action ? s.action.type : type };
+      ev.chen = Table.preflopChen(s.cards);
+      if (st !== 'preflop') ev.madePair = this.handStrength(seat) >= 0.42;
+      this.learnEvent(ev);
+    }
     this.afterAction(seat);
     return true;
   }
@@ -693,6 +805,7 @@ class Table {
 
   dealStreet() {
     const h = this.hand;
+    if (h.street === 'preflop' && this.practice) this.rigFlop();
     h.deck.pop(); // brænd et kort
     if (h.street === 'preflop') { h.board.push(h.deck.pop(), h.deck.pop(), h.deck.pop()); h.street = 'flop'; }
     else if (h.street === 'flop') { h.board.push(h.deck.pop()); h.street = 'turn'; }
@@ -719,6 +832,10 @@ class Table {
       h.results = { showdown: false, winners: [{ seat, amount, handName: null, cards: [] }], pots: [{ amount, winners: [seat] }] };
       h.street = 'done';
       this.system(`${this.nameOf(seat)} vinder ${amount}`, 'win');
+      if (this.practice) {
+        const hp = this.learnUser();
+        if (hp && h.ps[hp.seat]) this.learnEvent({ type: 'result', humanWon: hp.seat === seat, showdown: false, aggr: !!h.ps[hp.seat].aggr });
+      }
       this.finishHand(3200);
     };
     this.broadcast();
@@ -786,6 +903,13 @@ class Table {
     for (const w of winners) {
       this.system(`${this.nameOf(w.seat)} vinder ${w.amount}${w.handName ? ' med ' + w.handName.toLowerCase() : ''}`, 'win');
     }
+    if (this.practice) {
+      const hp = this.learnUser();
+      if (hp && h.ps[hp.seat] && !h.ps[hp.seat].folded) {
+        const won = winners.some((w) => w.seat === hp.seat && w.handName);
+        this.learnEvent({ type: 'result', humanWon: won, showdown: live.length > 1, cat: evals[hp.seat] ? evals[hp.seat].score[0] : 0 });
+      }
+    }
     this.finishHand(live.length > 1 ? 6500 : 3500);
   }
 
@@ -794,6 +918,13 @@ class Table {
     for (const k in h.ps) {
       const p = this.playerAt(+k);
       if (p && p.chips === 0 && !p.left) this.system(`${p.name} er løbet tør for chips`, 'info');
+    }
+    if (this.practice) {
+      const hp = this.learnUser();
+      if (hp && h.ps[hp.seat]) {
+        this.practice.humanHands++;
+        this.learnEvent({ type: 'handEnd', chips: hp.chips });
+      }
     }
     this.saveAll();
     this.broadcast();
@@ -807,6 +938,208 @@ class Table {
     this.system(value ? `${p.name} holder pause` : `${p.name} er tilbage`, 'info');
     if (!value) this.maybeStartNext();
     this.broadcast();
+  }
+
+  // ----- vis kort -----
+  /** Spilleren vælger selv at vise sine kort (efter fold eller sejr uden showdown). */
+  showCards(p) {
+    const h = this.hand;
+    if (!h || !h.ps[p.seat] || h.revealed[p.seat]) return;
+    const s = h.ps[p.seat];
+    const wonNoShow = h.results && !h.results.showdown && h.results.winners.some((w) => w.seat === p.seat);
+    if (!s.folded && !wonNoShow) return;
+    h.revealed[p.seat] = true;
+    this.system(`${p.name} viser ${s.cards.map(prettyCard).join(' ')}`, 'info');
+    this.broadcast();
+  }
+
+  // ----- øvebord med bots -----
+  addBot(style, name, avatar) {
+    const seat = this.seats.findIndex((x) => x === null);
+    if (seat < 0) return null;
+    const token = 'bot:' + seat + ':' + Date.now();
+    const stack = this.practice.stack;
+    const p = {
+      token, user: null, isBot: true, style, name, avatar, seat,
+      chips: stack, basis: stack, buyins: 1, socketId: null, connected: true,
+      sittingOut: false, left: false, timeouts: 0, cashedOut: true,
+      stats: { hands: 0, won: 0, biggestPot: 0, showdownsWon: 0 }, joinedAt: Date.now(),
+    };
+    this.players.set(token, p);
+    this.seats[seat] = token;
+    return p;
+  }
+
+  humans() { return [...this.players.values()].filter((p) => !p.isBot && !p.left); }
+
+  /** Styrke af to starthænder, 0..1 (Chen-formlen). */
+  static preflopChen(cards) {
+    const v = cards.map(rankVal).sort((a, b) => b - a);
+    const pts = (r) => (r === 14 ? 10 : r === 13 ? 8 : r === 12 ? 7 : r === 11 ? 6 : r / 2);
+    let sc = pts(v[0]);
+    if (v[0] === v[1]) sc = Math.max(5, sc * 2);
+    if (cards[0][1] === cards[1][1]) sc += 2;
+    const gap = v[0] - v[1] - 1;
+    if (v[0] !== v[1]) {
+      sc -= gap <= 0 ? 0 : gap === 1 ? 1 : gap === 2 ? 2 : gap === 3 ? 4 : 5;
+      if (gap <= 1 && v[0] < 12) sc += 1;
+    }
+    return Math.ceil(sc);
+  }
+
+  /** Hvor stærk er hånden lige nu, 0..1 */
+  handStrength(seat) {
+    const h = this.hand;
+    const cards = h.ps[seat].cards;
+    if (h.board.length === 0) return Math.max(0, Math.min(1, (Table.preflopChen(cards) + 1) / 21));
+    const best = bestHand([...cards, ...h.board]);
+    const cat = best.score[0];
+    const boardVals = h.board.map(rankVal);
+    const holeVals = cards.map(rankVal);
+    if (cat >= 4) return 0.88 + cat * 0.01;
+    if (cat === 3) return 0.82;
+    if (cat === 2) return 0.7;
+    if (cat === 1) {
+      const pr = best.score[1];
+      const boardPair = boardVals.filter((x) => x === pr).length >= 2;
+      if (boardPair) return 0.22;
+      if (holeVals[0] === holeVals[1] && pr > Math.max(...boardVals)) return 0.66;
+      if (pr >= Math.max(...boardVals)) return 0.58;
+      return 0.42;
+    }
+    // flush-træk
+    const suits = {};
+    for (const c of [...cards, ...h.board]) suits[c[1]] = (suits[c[1]] || 0) + 1;
+    if (h.board.length < 5 && Object.values(suits).some((n) => n === 4)) return 0.34;
+    return 0.08 + (Math.max(...holeVals) === 14 ? 0.06 : 0);
+  }
+
+  scheduleBot(seat, extraDelay) {
+    clearTimeout(this.timers.bot);
+    const id = this.hand.id;
+    const delay = extraDelay + this.wait(700 + Math.random() * 900);
+    this.timers.bot = setTimeout(() => this.botAct(id, seat), delay);
+  }
+
+  botAct(handId, seat) {
+    const h = this.hand;
+    if (!h || h.id !== handId || h.toAct !== seat || h.results) return;
+    const p = this.playerAt(seat);
+    if (!p || !p.isBot) return;
+    const st = BOT_STYLES[p.style] || BOT_STYLES.balanced;
+    const info = this.actionInfo(seat);
+    const s = Math.max(0, Math.min(1, this.handStrength(seat) + (Math.random() - 0.5) * 0.1));
+    const r = Math.random();
+    const pot = Math.max(info.potTotal, h.bb * 2);
+    const raiseTo = (frac) => {
+      const base = info.isBet ? pot * frac : info.currentBet + (pot + info.toCall) * frac;
+      return Math.max(info.minTo, Math.min(info.maxTo, Math.round(base / h.bb) * h.bb));
+    };
+    let act;
+    if (info.canCheck) {
+      if (s > st.valueBet && info.canRaise && r < st.aggr) act = { type: 'raise', amount: raiseTo(0.5 + Math.random() * 0.4) };
+      else if (s < 0.3 && info.canRaise && r < st.bluff) act = { type: 'raise', amount: raiseTo(0.5) };
+      else act = { type: 'check' };
+    } else {
+      const odds = info.toCall / (pot + info.toCall);
+      if (s > st.reraise && info.canRaise && r < st.aggr) act = { type: 'raise', amount: raiseTo(0.7) };
+      else if (s >= odds + st.margin || (st.station && s > 0.18 && info.toCall <= pot)) act = { type: 'call' };
+      else if (info.canRaise && r < st.bluff * 0.4) act = { type: 'raise', amount: raiseTo(0.6) };
+      else act = { type: 'fold' };
+    }
+    if (s > 0.9 && info.canRaise && Math.random() < 0.15) act = { type: 'allin' };
+    this.doAction(seat, act, true);
+  }
+
+  // ----- missioner -----
+  learnUser() {
+    const hp = this.humans()[0];
+    return hp ? hp : null;
+  }
+
+  learnEvent(ev) {
+    const L = this.practice && this.practice.learn;
+    if (!L || L.idx >= LEARN_MISSIONS.length) return;
+    const m = LEARN_MISSIONS[L.idx];
+    if (m.check(ev, this)) this.completeMission();
+  }
+
+  completeMission() {
+    const L = this.practice.learn;
+    const hp = this.learnUser();
+    const m = LEARN_MISSIONS[L.idx];
+    L.idx++;
+    L.since = 0;
+    L.startHands = this.practice.humanHands;
+    L.startChips = hp ? hp.chips : 0;
+    const u = hp && hp.user;
+    let reward = 0;
+    if (u) {
+      u.learn = { idx: Math.max(L.idx, (u.learn && u.learn.idx) || 0), rewarded: !!(u.learn && u.learn.rewarded) };
+      if (L.idx >= LEARN_MISSIONS.length && !u.learn.rewarded) {
+        u.learn.rewarded = true;
+        u.grad = true;
+        reward = LEARN_REWARD;
+        u.balance += reward;
+        updateBoard(u);
+        if (hp.socketId) this.io.to(hp.socketId).emit('balance', u.balance);
+      }
+      saveUsers([u]);
+    }
+    this.system(`Mission klaret: ${m.title}`, 'win');
+    if (hp && hp.socketId) this.io.to(hp.socketId).emit('learn', { done: L.idx, total: LEARN_MISSIONS.length, title: m.title, reward, finished: L.idx >= LEARN_MISSIONS.length });
+  }
+
+  /** Snyd lidt med kortene, så eleven får chancen for at klare missionen. */
+  rigLesson() {
+    const L = this.practice && this.practice.learn;
+    const hp = this.learnUser();
+    if (!L || !hp || L.idx >= LEARN_MISSIONS.length) return;
+    const h = this.hand;
+    const ps = h.ps[hp.seat];
+    if (!ps) return;
+    const want = LEARN_MISSIONS[L.idx].rig;
+    L.since = (L.since || 0) + 1;
+    if (!want || L.since < 3) return;
+    const take = (pred) => { const i = h.deck.findIndex(pred); return i < 0 ? null : h.deck.splice(i, 1)[0]; };
+    const give = (a, b) => {
+      if (!a || !b) return;
+      h.deck.push(...ps.cards);
+      ps.cards = [a, b];
+    };
+    if (want === 'strong') {
+      const [x, y] = [['A', 'A'], ['K', 'K'], ['Q', 'Q'], ['A', 'K'], ['J', 'J']][Math.floor(Math.random() * 5)];
+      give(take((c) => c[0] === x), take((c) => c[0] === y));
+    } else if (want === 'pair' || want === 'set') {
+      const r = '9TJQK'[Math.floor(Math.random() * 5)];
+      give(take((c) => c[0] === r), take((c) => c[0] === r));
+      L.rigFlop = want === 'set' ? r : null;
+    } else if (want === 'flopHit') {
+      L.rigFlop = ps.cards[0][0];
+    }
+    L.since = 0;
+  }
+
+  rigFlop() {
+    const L = this.practice && this.practice.learn;
+    if (!L || !L.rigFlop) return;
+    const h = this.hand;
+    const i = h.deck.findIndex((c) => c[0] === L.rigFlop);
+    // næste pop() er brændekortet, så kortet lægges lige under det og bliver første flopkort
+    if (i >= 0) { const [c] = h.deck.splice(i, 1); h.deck.splice(h.deck.length - 1, 0, c); }
+    L.rigFlop = null;
+  }
+
+  practiceView() {
+    if (!this.practice) return null;
+    const L = this.practice.learn;
+    return {
+      stack: this.practice.stack,
+      idx: L.idx, total: LEARN_MISSIONS.length,
+      missions: LEARN_MISSIONS.map((m) => ({ title: m.title, tip: m.tip })),
+      progress: L.idx < LEARN_MISSIONS.length && LEARN_MISSIONS[L.idx].progress ? LEARN_MISSIONS[L.idx].progress(this) : null,
+      reward: LEARN_REWARD,
+    };
   }
 
   // ----- visning -----
@@ -836,6 +1169,7 @@ class Table {
         sittingOut: p.sittingOut, left: p.left, isHost: t === this.hostToken, isYou: t === token,
         inHand: !!s, folded: s ? s.folded : false, allIn: s ? s.allIn : false,
         bet: s ? s.bet : 0, action: s ? s.action : null, cards,
+        isBot: !!p.isBot, shown: !!(h && h.revealed[i]),
         stats: { ...p.stats, net: p.chips - (p.basis || 0), buyins: p.buyins },
       };
     });
@@ -848,6 +1182,7 @@ class Table {
       you: { seat: me.seat, isHost: token === this.hostToken, balance: me.user ? me.user.balance : 0, canTopUp: this.canTopUp(me) },
       blinds: { sb: this.blinds[0], bb: this.blinds[1], nextAt: nextLevelAt, next: { sb: upcoming[0], bb: upcoming[1] } },
       dealerSeat: this.dealerSeat, seats, hand: null, actions: null,
+      practice: this.practiceView(),
     };
     if (h) {
       view.hand = {
@@ -955,7 +1290,7 @@ function createServer() {
   setInterval(() => {
     const now = Date.now();
     for (const t of tables.values()) {
-      if ([...t.players.values()].some((p) => p.connected)) { t.emptySince = null; continue; }
+      if ([...t.players.values()].some((p) => p.connected && !p.isBot)) { t.emptySince = null; continue; }
       if (!t.emptySince) t.emptySince = now;
       if (now - t.emptySince > 30 * 60000) closeTable(t);
     }
@@ -975,8 +1310,20 @@ function createServer() {
     } catch (e) { next(new Error('server')); }
   });
 
+  const userSockets = new Map(); // bruger-id -> Set(socket-id)
+  const notifyUser = (uid, ev, data) => { for (const sid of userSockets.get(uid) || []) io.to(sid).emit(ev, data); };
+  let adminLog = null;
+  async function addAdminLog(by, text) {
+    if (!adminLog) { try { adminLog = JSON.parse((await kv(['GET', 'poker:adminlog'])) || '[]'); } catch (e) { adminLog = []; } }
+    adminLog.unshift({ t: Date.now(), by, text });
+    adminLog = adminLog.slice(0, 150);
+    kvSafe(['SET', 'poker:adminlog', JSON.stringify(adminLog)]);
+  }
+
   io.on('connection', (socket) => {
     const me = () => users.get(socket.data.uid);
+    if (!userSockets.has(socket.data.uid)) userSockets.set(socket.data.uid, new Set());
+    userSockets.get(socket.data.uid).add(socket.id);
     const ctx = () => {
       const t = tables.get(socket.data.code);
       const p = t && t.players.get(socket.data.uid);
@@ -1054,7 +1401,7 @@ function createServer() {
         const rows = [];
         for (const [id, score] of ids) {
           const u = await getUser(id);
-          if (u && u.nick) rows.push({ nick: u.nick, avatar: u.avatar, worth: score, you: id === socket.data.uid });
+          if (u && u.nick) rows.push({ nick: u.nick, avatar: u.avatar, worth: score, you: id === socket.data.uid, grad: !!u.grad });
         }
         cb(rows);
       } catch (e) { cb([]); }
@@ -1142,7 +1489,144 @@ function createServer() {
       if (typeof cb === 'function') cb(publicUser(me()));
     });
 
+    // ---------- vis kort ----------
+    socket.on('showCards', () => { const c = ctx(); if (c) c.t.showCards(c.p); });
+
+    // ---------- lær poker ----------
+    socket.on('practice:start', (d, cb) => {
+      if (typeof cb !== 'function') return;
+      const u = me();
+      if (!u.nick) return cb({ error: 'Vælg et kaldenavn først' });
+      if (seatedAt.has(u.id)) return cb({ error: 'Rejs dig fra dit bord først' });
+      const n = Math.max(1, Math.min(5, Math.floor(Number(d && d.bots) || 3)));
+      const code = makeCode(tables);
+      const t = new Table(code, io, { name: 'Øvebord', stake: 1, minBuy: 2000, maxBuy: 2000, turnSeconds: 60, isPublic: false }, onEmpty, pushList);
+      const doneBefore = (u.learn && u.learn.idx) || 0;
+      t.practice = {
+        stack: 2000, humanHands: 0,
+        learn: { idx: doneBefore >= LEARN_MISSIONS.length ? 0 : doneBefore, since: 0, startHands: 0, startChips: 2000 },
+      };
+      tables.set(code, t);
+      t.hostToken = u.id;
+      const p = t.addPlayer(u, socket.id, 2000);
+      for (const [style, name, avatar] of BOT_LIST.slice(0, n)) t.addBot(style, name, avatar);
+      t.system('Velkommen til øvebordet! Du spiller med øvechips – du kan ikke tabe rigtige coins her.', 'info');
+      cb({ ok: true, code });
+      attach(t, p);
+      t.maybeStartNext();
+    });
+
+    // ---------- admin ----------
+    const admin = (cb) => {
+      if (typeof cb !== 'function') return false;
+      if (!isAdmin(socket.data.uid)) { cb({ error: 'Kun for admin' }); return false; }
+      return true;
+    };
+    const adminName = () => (me() && me().nick) || 'admin';
+    const userRow = (u) => ({
+      id: u.id, nick: u.nick, avatar: u.avatar, balance: u.balance, tableChips: u.tableChips || 0,
+      lastBonus: u.lastBonus || 0, created: u.created || 0, seatedAt: seatedAt.get(u.id) || null,
+      online: (userSockets.get(u.id) || new Set()).size > 0, grad: !!u.grad, learn: u.learn || null,
+    });
+
+    socket.on('admin:users', async (cb) => {
+      if (!admin(cb)) return;
+      try {
+        const r = (await kv(['ZREVRANGE', 'poker:lb', 0, -1])) || [];
+        const ids = new Set(r.concat([...users.keys()]));
+        const rows = [];
+        for (const id of ids) { const u = await getUser(id); if (u && u.nick) rows.push(userRow(u)); }
+        rows.sort((a, b) => (b.balance + b.tableChips) - (a.balance + a.tableChips));
+        cb({ ok: true, rows, online: userSockets.size });
+      } catch (e) { cb({ error: 'Kunne ikke hente spillere' }); }
+    });
+
+    socket.on('admin:coins', async (d, cb) => {
+      if (!admin(cb)) return;
+      const u = await getUser(String(d && d.id));
+      const delta = Math.trunc(Number(d && d.delta) || 0);
+      if (!u || !delta) return cb({ error: 'Ugyldigt beløb' });
+      const before = u.balance;
+      u.balance = Math.max(0, u.balance + delta);
+      saveUsers([u]);
+      updateBoard(u);
+      notifyUser(u.id, 'balance', u.balance);
+      if (delta > 0) notifyUser(u.id, 'toast', `Du har fået ${delta.toLocaleString('da-DK')} kr af en admin 🎁`);
+      addAdminLog(adminName(), `${delta > 0 ? 'Gav' : 'Tog'} ${Math.abs(u.balance - before).toLocaleString('da-DK')} kr ${delta > 0 ? 'til' : 'fra'} ${u.nick}`);
+      cb({ ok: true, user: userRow(u) });
+    });
+
+    socket.on('admin:bonus', async (d, cb) => {
+      if (!admin(cb)) return;
+      const u = await getUser(String(d && d.id));
+      if (!u) return cb({ error: 'Findes ikke' });
+      u.lastBonus = 0;
+      saveUsers([u]);
+      notifyUser(u.id, 'toast', 'Din dagsbonus er klar – hent den i menuen 🎁');
+      addAdminLog(adminName(), `Nulstillede bonus for ${u.nick}`);
+      cb({ ok: true, user: userRow(u) });
+    });
+
+    socket.on('admin:rename', async (d, cb) => {
+      if (!admin(cb)) return;
+      const u = await getUser(String(d && d.id));
+      const nick = cleanName(d && d.nick);
+      if (!u) return cb({ error: 'Findes ikke' });
+      if (!nick || nick.length < 2) return cb({ error: 'Navnet skal være mindst 2 tegn' });
+      if (seatedAt.has(u.id)) return cb({ error: 'Spilleren sidder ved et bord lige nu' });
+      if (!u.nick || nick.toLowerCase() !== u.nick.toLowerCase()) {
+        const ok = await kv(['SET', 'nick:' + nick.toLowerCase(), u.id, 'NX']);
+        if (!ok) { const owner = await kv(['GET', 'nick:' + nick.toLowerCase()]); if (owner !== u.id) return cb({ error: 'Navnet er taget' }); }
+        if (u.nick) kvSafe(['DEL', 'nick:' + u.nick.toLowerCase()]);
+      }
+      const old = u.nick;
+      u.nick = nick;
+      saveUsers([u]);
+      updateBoard(u);
+      notifyUser(u.id, 'profile', publicUser(u));
+      addAdminLog(adminName(), `Omdøbte ${old} til ${nick}`);
+      cb({ ok: true, user: userRow(u) });
+    });
+
+    socket.on('admin:tables', (cb) => {
+      if (!admin(cb)) return;
+      cb({
+        ok: true,
+        rows: [...tables.values()].map((t) => ({
+          ...t.listing(), practice: !!t.practice,
+          players: [...t.players.values()].filter((p) => !p.left).map((p) => ({ name: p.name, chips: p.chips, bot: !!p.isBot, online: p.connected })),
+        })),
+      });
+    });
+
+    socket.on('admin:close', (d, cb) => {
+      if (!admin(cb)) return;
+      const t = tables.get(String(d && d.code));
+      if (!t) return cb({ error: 'Bordet findes ikke' });
+      for (const p of t.players.values()) if (p.socketId) io.to(p.socketId).emit('kicked', 'Bordet blev lukket af en admin. Dine chips er sat tilbage på din balance.');
+      closeTable(t);
+      addAdminLog(adminName(), `Lukkede bordet ${t.settings.name} (${t.code})`);
+      cb({ ok: true });
+    });
+
+    socket.on('admin:announce', (d, cb) => {
+      if (!admin(cb)) return;
+      const text = String((d && d.text) || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+      if (!text) return cb({ error: 'Skriv en besked' });
+      io.emit('announce', { text, from: adminName() });
+      addAdminLog(adminName(), `Besked til alle: ${text}`);
+      cb({ ok: true });
+    });
+
+    socket.on('admin:log', async (cb) => {
+      if (!admin(cb)) return;
+      if (!adminLog) { try { adminLog = JSON.parse((await kv(['GET', 'poker:adminlog'])) || '[]'); } catch (e) { adminLog = []; } }
+      cb({ ok: true, rows: adminLog });
+    });
+
     socket.on('disconnect', () => {
+      const set = userSockets.get(socket.data.uid);
+      if (set) { set.delete(socket.id); if (!set.size) userSockets.delete(socket.data.uid); }
       const t = tables.get(socket.data.code);
       const p = t && t.players.get(socket.data.uid);
       if (!p || p.socketId !== socket.id) return;

@@ -1,6 +1,6 @@
 {
-  "name": "poker-bord",
-  "version": "4.2.0",
+  "name": "ultimate-poker",
+  "version": "5.0.0",
   "description": "Texas Hold'em-pokerbord til dig og dine venner (spillepenge)",
   "main": "server.js",
   "scripts": {

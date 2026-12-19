@@ -1,4 +1,4 @@
-# Pokerbord v3 – Texas Hold'em med Google-login og coins
+# Ultimate Poker v5 – Texas Hold'em med Google-login og coins
 
 Log ind med Google, få 5.000 kr i startbonus og hent en gratis bonus hver dag. Opret borde med dine egne blinds og min./maks. buy-in. Det, du køber ind for, bliver trukket fra din balance, og når du rejser dig, går dine chips tilbage.
 
@@ -10,6 +10,14 @@ Log ind med Google, få 5.000 kr i startbonus og hent en gratis bonus hver dag. 
 - Den, der opretter et bord, vælger blinds, min./maks. buy-in, tid pr. tur og om bordet er offentligt
 - "Køb flere chips" mellem hænderne (op til maks. buy-in)
 - Bliver serveren genstartet midt i et spil, får alle deres chips fra bordet tilbage
+
+## Nyt i v5
+- **Vis mine kort:** efter du har foldet, eller hvis du vinder uden showdown
+- **Lær at spille:** et øvebord mod bots med 7 missioner, en træner der giver tips, og 5.000 kr i belønning første gang alle missioner er klaret
+- **Admin-panel:** giv/tag coins, nulstil bonus, omdøb spillere, se og luk borde, send besked til alle og se en log
+
+### Admin (valgfrit)
+Tilføj `ADMIN_IDS` i Render under **Environment** med dit bruger-ID som værdi (det står i Upstash som `user:g…` – brug teksten efter `user:`, fx `g104524805530716185441`). Flere admins skrives med komma imellem.
 
 ## Opsætning (én gang)
 Spillet virker uden opsætning, men så er der kun et testlogin med navn, og coins bliver glemt, når serveren sover. Sæt de tre ting nedenfor op i Render under **Environment**.
