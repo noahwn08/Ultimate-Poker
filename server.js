@@ -141,7 +141,7 @@ function makeCode(tables) {
 // Gemmes i Upstash (gratis), hvis UPSTASH_REDIS_REST_URL og UPSTASH_REDIS_REST_TOKEN
 // er sat. Ellers gemmes alt kun i hukommelsen (nulstilles når serveren sover).
 // ---------------------------------------------------------------------------
-const START_BONUS = 5000;
+const START_BONUS = 10000;
 const DAILY_BONUS = 5000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const KV_URL = (process.env.UPSTASH_REDIS_REST_URL || '').replace(/\/$/, '');
