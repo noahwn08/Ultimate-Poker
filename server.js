@@ -260,7 +260,7 @@ const BOT_LIST = [
   ['balanced', 'Balancerede Bo', 1 * 29 + 1],
   ['tight', 'Rolige Rita', 4 * 29 + 17],
 ];
-const LEARN_REWARD = 5000;
+const LEARN_REWARD = 1500;
 const AGGR = ['raise', 'bet', 'allin'];
 const LEARN_MISSIONS = [
   {
