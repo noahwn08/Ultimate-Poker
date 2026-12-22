@@ -254,9 +254,9 @@ const BOT_STYLES = {
 };
 // [stil, navn, avatar (farve × 29 + bogstav)]
 const BOT_LIST = [
-  ['tight', 'Forsigtige Frida', 6 * 29 + 5],
-  ['aggressive', 'Vilde Viktor', 0 * 29 + 21],
-  ['station', 'Kalde-Karl', 2 * 29 + 10],
+  ['tight', 'Frida the dawg', 6 * 29 + 5],
+  ['aggressive', 'Voldtægs valdemar', 0 * 29 + 21],
+  ['station', 'Homothan', 2 * 29 + 10],
   ['balanced', 'Balancerede Bo', 1 * 29 + 1],
   ['tight', 'Rolige Rita', 4 * 29 + 17],
 ];
